@@ -16,17 +16,12 @@ import { requireAuth } from './middleware/auth.js';
 import User from './models/User.js';
 import { sendOrderReceipt } from './services/emailService.js';
 
-
-import { getPreciousMetalRates } from './cbrService.js';
-import { sendOrderReceipt } from './emailService.js';
-
 dotenv.config();
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-
 function luhnCheck(value) {
   let sum = 0;
   let doubleDigit = false;
