@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -16,7 +16,7 @@ export default function ProductDetail() {
   const isFav = product ? isFavorite(product._id) : false;
 
   useEffect(() => {
-    axios.get('${API_URL}/api/products')
+    axios.get(`${API_URL}/api/products`)
       .then(response => {
         if (response.data.success) {
           setProduct(response.data.data.find(p => p._id === id));

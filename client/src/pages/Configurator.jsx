@@ -4,7 +4,7 @@ import axios from 'axios';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment, ContactShadows, useGLTF } from '@react-three/drei';
 import { useCart } from '../context/CartContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 function CustomRingModel({ metalColor, gemColor, ...props }) {
   const { nodes } = useGLTF('/models/gold_ring_with_diamond.glb');
 
@@ -78,7 +78,7 @@ export default function Configurator() {
     const fetchCalculatedPrice = async () => {
       setCalculating(true);
       try {
-        const { data } = await axios.post('${API_URL}/api/pricing/calculate', {
+        const { data } = await axios.post(`${API_URL}/api/pricing/calculate`, {
           metal, gem, size: Number(size), weight: Number((4.2 * sizeMultiplier).toFixed(2))
         });
         const serverPrice = data?.price ?? data?.totalPrice ?? data?.data?.price ?? data?.data?.totalPrice;

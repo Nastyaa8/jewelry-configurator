@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext.jsx';
-import { API_URL } from '..api.js';
-const API = '${API_URL}/api';
+import { API_URL } from '../api.js';
+const API = `${API_URL}/api`;
 const formatPrice = value => Number(value).toLocaleString('ru-RU');
 
 const inputStyle = { width: '100%', padding: '14px', border: '1px solid #EAEAEA', borderRadius: 0, background: '#FAFAFA', color: '#333', fontSize: '14px', outline: 'none', boxSizing: 'border-box' };

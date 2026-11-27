@@ -2,15 +2,11 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext.jsx';
-import { API_URL } from '..api.js';
-const API_URL = '${API_URL}/api/orders/mine';
+import { API_URL } from '../api.js';
+
+const ORDERS_URL = `${API_URL}/api/orders/mine`;
 const ORDER_STEPS = ['Ожидает оплаты', 'Собирается на складе', 'В пути', 'Доставлен'];
 const LEGACY_STATUS = { 'В обработке': 'Собирается на складе', 'Доставляется': 'В пути', 'Выполнен': 'Доставлен' };
-
-function formatPrice(value) {
-  return `${Number(value).toLocaleString('ru-RU')} ₽`;
-}
-
 export default function Profile() {
   const navigate = useNavigate();
   const { user, logout } = useApp();

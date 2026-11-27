@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useApp } from '../context/AppContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 export default function Login() {
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [email, setEmail] = useState('');
@@ -15,7 +15,7 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const endpoint = isLoginMode ? '${API_URL}/api/auth/login' : '${API_URL}/api/auth/register';
+    const endpoint = isLoginMode ? `${API_URL}/api/auth/login` : `${API_URL}/api/auth/register`;
 
     try {
       const response = await axios.post(endpoint, { email, password });

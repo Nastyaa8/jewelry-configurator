@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 const TIFFANY = {
   primary: '#5CA9A1',
   primaryHover: '#87d5ce',
@@ -28,7 +28,7 @@ export default function Catalog() {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await axios.get('${API_URL}/api/products');
+        const response = await axios.get(`${API_URL}/api/products`);
         if (response.data.success) {
           setProducts(response.data.data);
         }

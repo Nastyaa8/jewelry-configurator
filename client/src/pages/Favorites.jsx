@@ -3,8 +3,9 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
-import { API_URL } from '..api.js';
-const API_URL = '${API_URL}/api/products';
+import { API_URL } from '../api.js';
+
+const PRODUCTS_URL = `${API_URL}/api/products`;
 
 export default function Favorites() {
   const [products, setProducts] = useState([]);
@@ -13,7 +14,6 @@ export default function Favorites() {
   const { favoriteIds, toggleFavorite } = useFavorites();
   const { addItem } = useCart();
   const navigate = useNavigate();
-
   useEffect(() => {
     axios.get(API_URL)
       .then(({ data }) => { if (data.success) setProducts(data.data); })

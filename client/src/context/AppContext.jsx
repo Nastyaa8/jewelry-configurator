@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import axios from 'axios';
 import { useCart } from './CartContext.jsx';
 import { useFavorites } from './FavoritesContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 const AppContext = createContext(null);
 
 function getStoredUser() {
@@ -23,7 +23,7 @@ export function AppProvider({ children }) {
     if (!user.token) return;
     let active = true;
     let retryTimer;
-    axios.get('${API_URL}/api/auth/me', { headers: { Authorization: `Bearer ${user.token}` } })
+    axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${user.token}` } })
       .then(({ data }) => {
         if (!active || !data.success) return;
         setUser(current => ({ ...current, role: data.data.role, email: data.data.email }));

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 const FavoritesContext = createContext(null);
 const STORAGE_KEY = 'adamas-favorites-v1';
 
@@ -48,7 +48,7 @@ export function FavoritesProvider({ children }) {
     if (pendingSave.current) clearTimeout(pendingSave.current);
     pendingSave.current = setTimeout(async () => {
       try {
-        await axios.put('${API_URL}/api/auth/wishlist', { ids: favoriteIds }, { headers: { Authorization: `Bearer ${token}` } });
+        await axios.put(`${API_URL}/api/auth/wishlist`, { ids: favoriteIds }, { headers: { Authorization: `Bearer ${token}` } });
       } catch (error) {
         console.error('Не удалось синхронизировать избранное с аккаунтом:', error);
       }

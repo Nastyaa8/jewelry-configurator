@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
-import { API_URL } from '..api.js';
+import { API_URL } from '../api.js';
 const TIFFANY = {
   primary: '#5CA9A1',
   primaryHover: '#4C968E',
@@ -80,7 +80,7 @@ export default function NewCollection() {
 
     const fetchNewProducts = async () => {
       try {
-        const response = await axios.get('${API_URL}/api/products');
+        const response = await axios.get(`${API_URL}/api/products`);
         const list = Array.isArray(response.data?.data)
           ? response.data.data
           : Array.isArray(response.data)

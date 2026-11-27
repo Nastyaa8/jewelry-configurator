@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext.jsx';
-import { API_URL } from '..api.js';
-const API_URL = '${API_URL}/api/admin';
+import { API_URL } from '../api.js';
+
+const ADMIN_URL = `${API_URL}/api/admin`;
 const ORDER_STATUSES = ['Ожидает оплаты', 'Собирается на складе', 'В пути', 'Доставлен'];
 const CATEGORIES = [
   ['rings', 'Кольца'], ['earrings', 'Серьги'], ['necklaces', 'Колье и подвески'], ['bracelets', 'Браслеты'],
 ];
-
 // Светлые премиальные стили
 const panelStyle = { background: '#FFFFFF', border: '1px solid #EAEAEA', borderRadius: 0, padding: 30, boxShadow: '0 10px 30px rgba(0,0,0,0.02)' };
 const inputStyle = { width: '100%', padding: '12px 14px', border: '1px solid #EAEAEA', borderRadius: 0, background: '#FAFAFA', color: '#333', font: 'inherit', outline: 'none' };
