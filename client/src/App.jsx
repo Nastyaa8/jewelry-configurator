@@ -30,9 +30,9 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
 
-  // Добавляем координаты для свайпа
-  const [touchStart, setTouchStart] = useState(null);
-  const [touchEnd, setTouchEnd] = useState(null);
+ 
+  // Координата начала свайпа (useRef не вызывает перерисовку экрана и не ломает клики)
+  const touchStartX = useRef(null);
 
   const collectionsRef = useRef(null);
   const aboutRef = useRef(null);
@@ -339,7 +339,12 @@ export default function App() {
           .hero-slide__cta {
             color: #ffffff !important;
             border-color: #ffffff !important;
-            background: rgba(255, 255, 255, 0.1) !important;
+            background: rgba(255, 255, 255, 0.15) !important;
+            /* Выносим кнопку на передний план, чтобы она точно ловила клики */
+            position: relative !important;
+            z-index: 20 !important;
+            cursor: pointer !important;
+            pointer-events: auto !important;
           }
           
           /* Точки и стрелки */
@@ -531,27 +536,25 @@ export default function App() {
               onBlur={event => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setIsPausedHero(false);
               }}
-              // ФИЗИКА СВАЙПА ПАЛЬЦЕМ
+              
+              // ФИЗИКА СВАЙПА ПАЛЬЦЕМ (ИСПРАВЛЕННАЯ)
               onTouchStart={(e) => {
-                setTouchStart(e.targetTouches[0].clientX);
-                setIsPausedHero(true);
+                touchStartX.current = e.targetTouches[0].clientX;
               }}
-              onTouchMove={(e) => setTouchEnd(e.targetTouches[0].clientX)}
-              onTouchEnd={() => {
-                if (!touchStart || !touchEnd) return;
-                const distance = touchStart - touchEnd;
+              onTouchEnd={(e) => {
+                if (!touchStartX.current) return;
+                const touchEndX = e.changedTouches[0].clientX; // Берем точку, где палец оторвался от экрана
+                const distance = touchStartX.current - touchEndX;
                 
                 if (distance > 50) {
-                  // Свайп влево -> следующий слайд
+                  // Свайп влево
                   setActiveHeroSlide(index => (index + 1) % heroSlides.length);
                 } else if (distance < -50) {
-                  // Свайп вправо -> предыдущий слайд
+                  // Свайп вправо
                   setActiveHeroSlide(index => (index - 1 + heroSlides.length) % heroSlides.length);
                 }
                 
-                setTouchStart(null);
-                setTouchEnd(null);
-                setIsPausedHero(false);
+                touchStartX.current = null;
               }}
             >
               {/* ПОДВИЖНАЯ ДОРОЖКА (ДВИГАЕТСЯ ЧЕРЕЗ TRANSLATE) */}
@@ -571,8 +574,17 @@ export default function App() {
                       <span className="hero-slide__eyebrow">{slide.eyebrow}</span>
                       <h2>{slide.title}</h2>
                       <p>{slide.description}</p>
+                     {/* ЗАМЕНИ СВОЙ LINK НА ЭТОТ: */}
                       <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', marginTop: '24px', marginBottom: '34px', justifyContent: 'center' }}>
-                        <Link className="hero-slide__cta" to={slide.to}>{slide.cta}</Link>
+                        <Link 
+                          className="hero-slide__cta" 
+                          to={slide.to}
+                          onTouchStart={(e) => e.stopPropagation()} // Запрещаем слайдеру перехватывать касание
+                          onTouchEnd={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {slide.cta}
+                        </Link>
                       </div>
                     </div>
                     <img className="hero-slide__image" src={slide.image} alt={slide.alt} />
@@ -580,6 +592,7 @@ export default function App() {
                 ))}
               </div>
 
+              
               <div className="hero-dots" aria-label="Выбрать слайд">
                 {heroSlides.map((slide, index) => (
                   <button
@@ -587,7 +600,12 @@ export default function App() {
                     type="button"
                     aria-label={`Слайд ${index + 1}: ${slide.eyebrow}`}
                     aria-current={activeHeroSlide === index}
-                    onClick={() => setActiveHeroSlide(index)}
+                    onTouchStart={(e) => e.stopPropagation()} // Защищаем точки от свайпа
+                    onTouchEnd={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveHeroSlide(index);
+                    }}
                   />
                 ))}
               </div>
