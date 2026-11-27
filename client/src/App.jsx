@@ -14,11 +14,16 @@ import NewCollection from './pages/NewCollection.jsx';
 import AtelierStory from './components/AtelierStory.jsx';
 import { useFavorites } from './context/FavoritesContext.jsx';
 import { useApp } from './context/AppContext.jsx';
+import { useCart } from './context/CartContext.jsx';
 
 export default function App() {
   const navigate = useNavigate();
   const { favoriteIds } = useFavorites();
-  const { items: cart, removeItem, itemCount, total: cartTotal, isOpen: isCartOpen, setIsOpen: setIsCartOpen, user, logout } = useApp();
+ // Берём юзера из AppContext
+  const { user, logout } = useApp(); 
+  
+  // А всю корзину берём из CartContext!
+  const { items: cart, removeItem, itemCount, total: cartTotal, isOpen: isCartOpen, setIsOpen: setIsCartOpen } = useCart();
 
   const [activeHeroSlide, setActiveHeroSlide] = useState(0);
   const [isPausedHero, setIsPausedHero] = useState(false);
@@ -78,13 +83,12 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && isMenuOpen) {
-        setIsMenuOpen(false);
-      }
+      if (event.key === 'Escape' && isMenuOpen) setIsMenuOpen(false);
+      if (event.key === 'Escape' && isCartOpen) setIsCartOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMenuOpen]);
+  }, [isMenuOpen, isCartOpen]);
 
   const handleLogout = () => logout();
 
@@ -109,32 +113,14 @@ export default function App() {
         .tiffany-burger-line {
           height: 2px;
           border-radius: 0;
-          transition:
-            transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-            width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-            opacity 0.25s ease,
-            background-color 0.25s ease;
+          transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, background-color 0.25s ease;
           transform-origin: center;
         }
 
-        .tiffany-burger-btn:hover .tiffany-burger-line-mid {
-          width: 100%;
-        }
-
-        .tiffany-burger-btn.is-open .tiffany-burger-line-top {
-          transform: translateY(7px) rotate(45deg);
-          background-color: #235E58;
-        }
-
-        .tiffany-burger-btn.is-open .tiffany-burger-line-mid {
-          opacity: 0;
-          transform: scaleX(0);
-        }
-
-        .tiffany-burger-btn.is-open .tiffany-burger-line-bot {
-          transform: translateY(-7px) rotate(-45deg);
-          background-color: #235E58;
-        }
+        .tiffany-burger-btn:hover .tiffany-burger-line-mid { width: 100%; }
+        .tiffany-burger-btn.is-open .tiffany-burger-line-top { transform: translateY(7px) rotate(45deg); background-color: #235E58; }
+        .tiffany-burger-btn.is-open .tiffany-burger-line-mid { opacity: 0; transform: scaleX(0); }
+        .tiffany-burger-btn.is-open .tiffany-burger-line-bot { transform: translateY(-7px) rotate(-45deg); background-color: #235E58; }
 
         .tiffany-menu-backdrop {
           position: fixed;
@@ -147,10 +133,7 @@ export default function App() {
           z-index: 1190;
         }
 
-        .tiffany-menu-backdrop.is-open {
-          opacity: 1;
-          pointer-events: auto;
-        }
+        .tiffany-menu-backdrop.is-open { opacity: 1; pointer-events: auto; }
 
         .tiffany-menu-drawer {
           position: fixed;
@@ -160,7 +143,6 @@ export default function App() {
           width: min(360px, 86vw);
           background: #FAF8F5;
           border-right: 1px solid #CBE4E1;
-          border-radius: 0;
           padding: 92px 34px 36px;
           box-shadow: 24px 0 60px rgba(16, 22, 21, 0.14);
           transform: translateX(-100%);
@@ -172,35 +154,17 @@ export default function App() {
           overflow-y: auto;
         }
 
-        .tiffany-menu-drawer.is-open {
-          transform: translateX(0);
-        }
+        .tiffany-menu-drawer.is-open { transform: translateX(0); }
 
         .tiffany-menu-section {
           opacity: 0;
           transform: translateX(-16px);
-          transition:
-            opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-            transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+          transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .tiffany-menu-drawer.is-open .tiffany-menu-section-1 {
-          opacity: 1;
-          transform: translateX(0);
-          transition-delay: 0.12s;
-        }
-
-        .tiffany-menu-drawer.is-open .tiffany-menu-section-2 {
-          opacity: 1;
-          transform: translateX(0);
-          transition-delay: 0.22s;
-        }
-
-        .tiffany-menu-drawer.is-open .tiffany-menu-footer {
-          opacity: 1;
-          transform: translateX(0);
-          transition-delay: 0.3s;
-        }
+        .tiffany-menu-drawer.is-open .tiffany-menu-section-1 { opacity: 1; transform: translateX(0); transition-delay: 0.12s; }
+        .tiffany-menu-drawer.is-open .tiffany-menu-section-2 { opacity: 1; transform: translateX(0); transition-delay: 0.22s; }
+        .tiffany-menu-drawer.is-open .tiffany-menu-footer { opacity: 1; transform: translateX(0); transition-delay: 0.3s; }
 
         .tiffany-menu-link {
           display: flex;
@@ -213,31 +177,56 @@ export default function App() {
           font-size: 14px;
           letter-spacing: 0.4px;
           border-left: 2px solid transparent;
-          transition:
-            background-color 0.24s ease,
-            color 0.24s ease,
-            border-color 0.24s ease,
-            padding-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+          transition: background-color 0.24s ease, color 0.24s ease, border-color 0.24s ease, padding-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .tiffany-menu-link:hover {
-          background: #EEF7F6;
-          color: #235E58;
-          border-left-color: #5CA9A1;
-          padding-left: 18px;
-        }
+        .tiffany-menu-link:hover { background: #EEF7F6; color: #235E58; border-left-color: #5CA9A1; padding-left: 18px; }
+        .tiffany-menu-link .menu-arrow { opacity: 0; transform: translateX(-6px); color: #5CA9A1; transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+        .tiffany-menu-link:hover .menu-arrow { opacity: 1; transform: translateX(0); }
 
-        .tiffany-menu-link .menu-arrow {
+        /* ИДЕАЛЬНАЯ КОРЗИНА (Новые классы) */
+        .tiffany-cart-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(16, 22, 21, 0.42);
+          backdrop-filter: blur(4px);
           opacity: 0;
-          transform: translateX(-6px);
-          color: #5CA9A1;
-          transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: none;
+          transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+          z-index: 1300;
         }
 
-        .tiffany-menu-link:hover .menu-arrow {
-          opacity: 1;
-          transform: translateX(0);
+        .tiffany-cart-backdrop.is-open { opacity: 1; pointer-events: auto; }
+
+        .tiffany-cart-drawer {
+          position: fixed;
+          top: 0;
+          right: 0;
+          bottom: 0;
+          width: min(360px, 86vw);
+          background: #FAF8F5;
+          border-left: 1px solid #CBE4E1;
+          padding: 92px 34px 36px;
+          box-shadow: -24px 0 60px rgba(16, 22, 21, 0.14);
+          transform: translateX(100%);
+          transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+          z-index: 1301;
+          display: flex;
+          flex-direction: column;
         }
+
+        .tiffany-cart-drawer.is-open { transform: translateX(0); }
+
+        .tiffany-cart-content {
+          opacity: 0;
+          transform: translateX(16px);
+          transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+          display: flex;
+          flex-direction: column;
+          height: 100%;
+        }
+
+        .tiffany-cart-drawer.is-open .tiffany-cart-content { opacity: 1; transform: translateX(0); transition-delay: 0.12s; }
       `}</style>
 
       {/* НАВИГАЦИЯ */}
@@ -294,7 +283,6 @@ export default function App() {
         className={`tiffany-menu-drawer${isMenuOpen ? ' is-open' : ''}`}
         aria-label="Меню разделов"
         aria-hidden={!isMenuOpen}
-        inert={!isMenuOpen}
       >
         <div>
           <div className="tiffany-menu-section tiffany-menu-section-1" style={{ marginBottom: '32px' }}>
@@ -396,7 +384,7 @@ export default function App() {
                   className={`hero-slide${activeHeroSlide === index ? ' is-active' : ''}`}
                   style={{ '--hero-bg': slide.background }}
                   aria-hidden={activeHeroSlide !== index}
-                  inert={activeHeroSlide !== index}
+                  inert={activeHeroSlide !== index ? "true" : undefined}
                 >
                   <div className="hero-slide__copy">
                     <span className="hero-slide__eyebrow">{slide.eyebrow}</span>
@@ -466,41 +454,59 @@ export default function App() {
         <span>© 2026 Adamas Jewelry</span>
       </footer>
 
-      {/* КОРЗИНА */}
-      {isCartOpen && (
-        <div className="cart-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setIsCartOpen(false); }}>
-          <div className="cart-drawer" onMouseDown={e => e.stopPropagation()}>
-            <div className="cart-drawer__header">
-              <h2 id="cart-title" style={{ fontSize: '22px', fontWeight: 300, textTransform: 'uppercase' }}>Ваш заказ</h2>
-              <button type="button" onClick={() => setIsCartOpen(false)}>&times;</button>
-            </div>
-            <div className="cart-drawer__items">
-              {cart.length === 0 ? (
-                <p style={{ color: 'var(--muted)', textAlign: 'center', marginTop: '50px' }}>Корзина пуста</p>
-              ) : (
-                cart.map(item => (
-                  <div key={item.key} className="cart-item">
-                    <div style={{ flex: 1 }}>
-                      <div className="cart-item__name">{item.title}</div>
-                      <div className="cart-item__price">{(item.price * item.quantity).toLocaleString('ru-RU')} ₽</div>
-                    </div>
-                    <button className="cart-item__remove" onClick={() => removeItem(item.key)}>×</button>
+      {/* КОРЗИНА: ФОН */}
+      <div 
+        className={`tiffany-cart-backdrop ${isCartOpen ? 'is-open' : ''}`} 
+        onClick={() => setIsCartOpen(false)}
+        aria-hidden="true"
+      />
+      
+      {/* КОРЗИНА: ПАНЕЛЬ */}
+      <aside 
+        className={`tiffany-cart-drawer ${isCartOpen ? 'is-open' : ''}`}
+        aria-label="Корзина"
+        aria-hidden={!isCartOpen}
+      >
+        <div className="tiffany-cart-content">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
+            <h2 style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '2.2px', color: '#5CA9A1', margin: 0 }}>
+              Ваш заказ
+            </h2>
+            <button type="button" onClick={() => setIsCartOpen(false)} style={{ background: 'none', border: 'none', fontSize: '28px', cursor: 'pointer', color: '#235E58', padding: '0', lineHeight: 1 }}>&times;</button>
+          </div>
+          
+          <div style={{ flex: 1, overflowY: 'auto', margin: '0 -12px', padding: '0 12px' }}>
+            {cart.length === 0 ? (
+              <p style={{ color: '#7E8A88', textAlign: 'center', marginTop: '50px', fontSize: '14px' }}>Корзина пуста</p>
+            ) : (
+              cart.map(item => (
+                <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px', paddingBottom: '15px', borderBottom: '1px solid #E3DFD7' }}>
+                  <div style={{ flex: 1, paddingRight: '15px' }}>
+                    <div style={{ fontSize: '14px', color: '#141918', marginBottom: '6px' }}>{item.title}</div>
+                    <div style={{ fontSize: '14px', color: '#235E58', fontWeight: 600 }}>{(item.price * item.quantity).toLocaleString('ru-RU')} ₽</div>
                   </div>
-                ))
-              )}
-            </div>
-            {cart.length > 0 && (
-              <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #222' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '25px', fontSize: '18px' }}>
-                  <span>Итого:</span>
-                  <span style={{ fontWeight: 'bold' }}>{cartTotal.toLocaleString('ru-RU')} ₽</span>
+                  <button onClick={() => removeItem(item.key)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#7E8A88', padding: '0 5px' }}>×</button>
                 </div>
-                <button onClick={() => { setIsCartOpen(false); navigate('/checkout'); }} className="cart-checkout-button">Оформить заказ</button>
-              </div>
+              ))
             )}
           </div>
+
+          {cart.length > 0 && (
+            <div style={{ paddingTop: '24px', borderTop: '1px solid #E3DFD7' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '24px', fontSize: '14px', color: '#141918' }}>
+                <span style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>Итого:</span>
+                <span style={{ fontWeight: 700, color: '#235E58' }}>{cartTotal.toLocaleString('ru-RU')} ₽</span>
+              </div>
+              <button 
+                onClick={() => { setIsCartOpen(false); navigate('/checkout'); }} 
+                style={{ width: '100%', padding: '16px', background: '#5CA9A1', color: '#FFF', border: 'none', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', cursor: 'pointer' }}
+              >
+                Оформить заказ
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </aside>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
 
@@ -11,7 +11,7 @@ export const NEW_COLLECTION_ITEMS = [
     price: 148000,
     size: '17',
     description: 'Центральный бриллиант в ореоле микропаве и утончённая раздвоенная шинка.',
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=900&q=80',
+    image: '/lookbook/lookbook-2.webp',
     isNew: true
   },
   {
@@ -55,11 +55,11 @@ const EDITORIAL_CARDS = [
     height: '490px',
     eyebrow: 'Новая коллекция · Кольца',
     title: 'Тихое сияние',
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=1000&q=85',
+    image: '/lookbook/lookbook-1.webp',
     alt: 'Кольцо с бриллиантом и россыпью камней на тёмном фоне',
     hotspots: [
-      { id: 'spot-halo', x: '29%', y: '52%', label: 'Каст и ореол', product: NEW_COLLECTION_ITEMS[0] },
-      { id: 'spot-shank', x: '56%', y: '44%', label: 'Шинка с паве', product: NEW_COLLECTION_ITEMS[3] }
+      { id: 'spot-halo', x: '29%', y: '52%', label: 'Каст и ореол', product: NEW_COLLECTION_ITEMS[0] }
+      
     ]
   },
   {
@@ -67,7 +67,7 @@ const EDITORIAL_CARDS = [
     height: '380px',
     eyebrow: 'Новая коллекция · Серьги',
     title: 'Современная классика',
-    image: 'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=1000&q=85',
+    image: '/lookbook/lookbook-2.webp',
     alt: 'Золотые серьги-кольца на светлом камне в мягких тенях',
     hotspots: [
       { id: 'spot-earring', x: '50%', y: '63%', label: 'Витая серьга', product: NEW_COLLECTION_ITEMS[1] }
@@ -78,7 +78,7 @@ const EDITORIAL_CARDS = [
     height: '530px',
     eyebrow: 'Новая коллекция · Колье',
     title: 'Золотой час',
-    image: 'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=1000&q=85',
+    image: '/lookbook/lookbook-3.webp',
     alt: 'Тонкое колье с подвеской на ключицах',
     hotspots: [
       { id: 'spot-pendant', x: '54%', y: '56%', label: 'Подвеска', product: NEW_COLLECTION_ITEMS[2] }
@@ -89,9 +89,28 @@ const EDITORIAL_CARDS = [
 export default function Lookbook() {
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const [activeSpotId, setActiveSpotId] = useState('spot-halo');
+  const [activeSpotId, setActiveSpotId] = useState(null);
   const [hoveredCardId, setHoveredCardId] = useState(null);
   const [addedId, setAddedId] = useState(null);
+
+
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      // Если клик был по самой точке или внутри её карточки — игнорируем
+      if (event.target.closest('.hotspot-wrapper')) {
+        return;
+      }
+      // Иначе клик был в пустом месте — закрываем карточку
+      setActiveSpotId(null);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
 
   const handleQuickAdd = (product) => {
     addItem(product, { size: product.size });
@@ -225,23 +244,24 @@ export default function Lookbook() {
           }
         }
 
-        @keyframes hotspotPop {
-          from {
-            opacity: 0;
-            transform: translate(-50%, 6px);
-          }
-          to {
-            opacity: 1;
-            transform: translate(-50%, 0);
-          }
-        }
-
-        .hotspot-pulse-btn {
-          animation: tiffanyPulse 2.4s infinite;
-        }
-
+        
         .hotspot-popover-card {
-          animation: hotspotPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          opacity: 0;
+          visibility: hidden;
+          transform: translate(-50%, 8px);
+          transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                      visibility 0.3s;
+          pointer-events: none;
+}
+
+        
+
+        .hotspot-popover-card.is-visible {
+          opacity: 1;
+          visibility: visible;
+          transform: translate(-50%, 0);
+          pointer-events: auto;
         }
 
         @media (max-width: 960px) {
@@ -383,6 +403,7 @@ export default function Lookbook() {
                 return (
                   <div
                     key={spot.id}
+                    className="hotspot-wrapper"
                     style={{
                       position: 'absolute',
                       left: spot.x,
@@ -422,9 +443,9 @@ export default function Lookbook() {
                       />
                     </button>
 
-                    {isOpen && (
+                    
                       <div
-                        className="hotspot-popover-card"
+                        className={`hotspot-popover-card ${isOpen ? 'is-visible' : ''}`}
                         style={{
                           position: 'absolute',
                           bottom: '42px',
@@ -481,7 +502,7 @@ export default function Lookbook() {
                           </button>
                         </div>
                       </div>
-                    )}
+                    
                   </div>
                 );
               })}
