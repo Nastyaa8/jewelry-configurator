@@ -227,9 +227,25 @@ export default function App() {
         }
 
         .tiffany-cart-drawer.is-open .tiffany-cart-content { opacity: 1; transform: translateX(0); transition-delay: 0.12s; }
+        .hide-on-desktop { display: none !important; }
+        @media (max-width: 960px) {
+          .hide-on-mobile {
+            display: none !important;
+          }
+            .hide-on-desktop { display: block !important; }
+          .nav-cart-text {
+            display: none !important;
+          }
+          .site-nav {
+            padding: 12px 20px !important;
+          }
+          .site-brand {
+            font-size: 22px !important;
+          }
+        }
       `}</style>
 
-      {/* НАВИГАЦИЯ */}
+     {/* НАВИГАЦИЯ */}
       <nav className="site-nav" aria-label="Главная навигация">
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
           <button
@@ -248,28 +264,32 @@ export default function App() {
         </div>
 
         <div className="site-nav__links">
-          <Link className="optional-link" to="/">Главная</Link>
-          <Link to="/catalog">Каталог</Link>
-          <Link to="/favorites" aria-label="Избранное">
+          <Link className="hide-on-mobile" to="/">Главная</Link>
+          <Link className="hide-on-mobile" to="/catalog">Каталог</Link>
+          <Link className="hide-on-mobile" to="/favorites" aria-label="Избранное">
             <span aria-hidden="true">♡</span><span>Избранное</span>
             {favoriteIds.length > 0 && <span className="nav-count">{favoriteIds.length}</span>}
           </Link>
 
           {user.role ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-              <Link className="optional-link" to="/profile">{user.email}</Link>
+            <div className="hide-on-mobile" style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+              <Link to="/profile">{user.email}</Link>
               <button type="button" className="nav-logout" onClick={handleLogout}>Выйти</button>
             </div>
           ) : (
-            <Link className="optional-link" to="/login">Вход</Link>
+            <Link className="hide-on-mobile" to="/login">Вход</Link>
           )}
 
-          <button type="button" className="nav-cart" onClick={() => setIsCartOpen(true)}>
-            <span>Корзина</span>
+          <button type="button" className="nav-cart" onClick={() => setIsCartOpen(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span className="nav-cart-text">Корзина</span>
+            <svg className="hide-on-desktop" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
             {itemCount > 0 && <span className="nav-count">{itemCount}</span>}
           </button>
         </div>
       </nav>
+      
 
       {/* ЗАТЕМНЕНИЕ ФОНА ПРИ ОТКРЫТОМ МЕНЮ */}
       <div
@@ -285,6 +305,12 @@ export default function App() {
         aria-hidden={!isMenuOpen}
       >
         <div>
+          {/* КРЕСТИК И ЗАГОЛОВОК */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
+            <span style={{ fontSize: '14px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '2.2px', color: '#5CA9A1' }}>Меню</span>
+            <button type="button" onClick={() => setIsMenuOpen(false)} style={{ background: 'none', border: 'none', fontSize: '36px', cursor: 'pointer', color: '#235E58', padding: '0', lineHeight: 0.8 }}>&times;</button>
+          </div>
+
           <div className="tiffany-menu-section tiffany-menu-section-1" style={{ marginBottom: '32px' }}>
             <h3 style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '2.2px', color: '#5CA9A1', fontWeight: 700, marginBottom: '14px' }}>
               Каталог и подбор
@@ -321,8 +347,8 @@ export default function App() {
                 </Link>
               </li>
               <li>
-                <Link className="tiffany-menu-link" to="/catalog?category=bracelets" onClick={() => setIsMenuOpen(false)}>
-                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Браслеты</span>
+                <Link className="tiffany-menu-link" to="/favorites" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>♡</span>Избранное {favoriteIds.length > 0 && `(${favoriteIds.length})`}</span>
                   <span className="menu-arrow">→</span>
                 </Link>
               </li>
@@ -335,31 +361,43 @@ export default function App() {
             </h3>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <li>
-                <Link
-                  className="tiffany-menu-link"
-                  to="/configurator"
-                  onClick={() => setIsMenuOpen(false)}
-                  style={{ fontWeight: 600, color: '#235E58' }}
-                >
+                <Link className="tiffany-menu-link" to="/configurator" onClick={() => setIsMenuOpen(false)} style={{ fontWeight: 600, color: '#235E58' }}>
                   <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>▪</span>Создать свой дизайн в 3D</span>
                   <span className="menu-arrow">→</span>
                 </Link>
               </li>
             </ul>
           </div>
+
+          {/* ПРОФИЛЬ / ВХОД ДЛЯ МОБИЛОК */}
+          <div className="tiffany-menu-section tiffany-menu-section-2 hide-on-desktop" style={{ paddingTop: '24px', borderTop: '1px solid #E3DFD7', marginTop: '24px' }}>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {user.role ? (
+                <>
+                  <li>
+                    <Link className="tiffany-menu-link" to="/profile" onClick={() => setIsMenuOpen(false)}>
+                      <span>👤 Мой профиль ({user.email})</span>
+                    </Link>
+                  </li>
+                  <li>
+                    <button className="tiffany-menu-link" onClick={() => { handleLogout(); setIsMenuOpen(false); }} style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer' }}>
+                      <span style={{ color: '#7E8A88' }}>Выйти</span>
+                    </button>
+                  </li>
+                </>
+              ) : (
+                <li>
+                  <Link className="tiffany-menu-link" to="/login" onClick={() => setIsMenuOpen(false)}>
+                    <span>👤 Войти в аккаунт</span>
+                    <span className="menu-arrow">→</span>
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </div>
         </div>
 
-        <div
-          className="tiffany-menu-section tiffany-menu-footer"
-          style={{
-            paddingTop: '18px',
-            borderTop: '1px solid #E3DFD7',
-            fontSize: '11px',
-            letterSpacing: '1.5px',
-            textTransform: 'uppercase',
-            color: '#7E8A88'
-          }}
-        >
+        <div className="tiffany-menu-section tiffany-menu-footer" style={{ paddingTop: '18px', borderTop: '1px solid #E3DFD7', fontSize: '11px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#7E8A88' }}>
           Adamas Atelier · С 1993 года
         </div>
       </aside>
