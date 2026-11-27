@@ -29,6 +29,11 @@ export default function App() {
   const [isPausedHero, setIsPausedHero] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+
+  // Добавляем координаты для свайпа
+  const [touchStart, setTouchStart] = useState(null);
+  const [touchEnd, setTouchEnd] = useState(null);
+
   const collectionsRef = useRef(null);
   const aboutRef = useRef(null);
 
@@ -94,7 +99,7 @@ export default function App() {
 
   return (
     <div className="site-shell">
-      <style>{`
+     <style>{`
         .tiffany-burger-btn {
           position: relative;
           cursor: pointer;
@@ -227,12 +232,14 @@ export default function App() {
         }
 
         .tiffany-cart-drawer.is-open .tiffany-cart-content { opacity: 1; transform: translateX(0); transition-delay: 0.12s; }
+        
         .hide-on-desktop { display: none !important; }
+        
         @media (max-width: 960px) {
           .hide-on-mobile {
             display: none !important;
           }
-            .hide-on-desktop { display: block !important; }
+          .hide-on-desktop { display: block !important; }
           .nav-cart-text {
             display: none !important;
           }
@@ -241,6 +248,115 @@ export default function App() {
           }
           .site-brand {
             font-size: 22px !important;
+          }
+        }
+
+        /* ДОБАВЛЯЕМ ДЛИННУЮ "ДОРОЖКУ" ДЛЯ СЛАЙДОВ */
+        .hero-track {
+          position: absolute;
+          top: 76px;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          display: flex;
+          transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform;
+        }
+        
+        @media (max-width: 960px) {
+          .hero-track { top: 60px; } /* Учитываем более тонкую мобильную шапку */
+        }
+
+        /* ОБНОВЛЕННЫЙ СЛАЙД ДЛЯ ПК */
+        .hero-slide {
+          flex: 0 0 100%;
+          width: 100%;
+          height: 100%;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(300px, 48%);
+          align-items: stretch;
+          padding-left: clamp(28px, 10vw, 150px);
+          background: var(--hero-bg, #e9f1ee);
+          position: relative !important;
+          inset: auto !important;
+          opacity: 1 !important;
+        }
+
+        .hero-slide[aria-hidden="true"] {
+          pointer-events: none !important;
+        }
+
+        /* МОБИЛЬНЫЙ АДАПТИВ (ТЕКСТ ПОВЕРХ КАРТИНКИ) */
+        @media (max-width: 960px) {
+          .hero-slide {
+            display: block !important; /* Убираем сетку и флекс */
+            padding: 0 !important;
+          }
+          
+          /* Картинка на весь экран как фон */
+          .hero-slide__image {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-height: none !important;
+            object-fit: cover !important;
+            object-position: center !important;
+            z-index: 1 !important;
+          }
+          
+          /* Текст поверх картинки */
+          .hero-slide__copy {
+            position: absolute !important;
+            inset: 0 !important;
+            z-index: 2 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: flex-end !important; /* Опускаем текст в нижнюю часть */
+            align-items: center !important;
+            text-align: center !important;
+            padding: 40px 24px 80px !important; /* Отступ снизу для точек */
+            background: linear-gradient(to top, rgba(20, 25, 24, 0.65) 0%, rgba(20, 25, 24, 0) 70%) !important; /* Плавное затемнение для читаемости */
+            width: 100% !important;
+            box-sizing: border-box !important;
+          }
+          
+          /* Делаем все тексты и кнопку белыми */
+          .hero-slide__eyebrow {
+            color: rgba(255, 255, 255, 0.85) !important;
+          }
+          .hero-slide h2 {
+            font-size: 32px !important;
+            color: #ffffff !important;
+            margin-bottom: 12px !important;
+            line-height: 1.1 !important;
+          }
+          .hero-slide p {
+            color: rgba(255, 255, 255, 0.9) !important;
+            font-size: 13px !important;
+            margin-bottom: 10px !important;
+          }
+          .hero-slide__cta {
+            color: #ffffff !important;
+            border-color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.1) !important;
+          }
+          
+          /* Точки и стрелки */
+          .hero-controls {
+            display: none !important; /* Стрелки прячем */
+          }
+          .hero-dots {
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            bottom: 30px !important;
+            z-index: 10 !important;
+          }
+          .hero-dots button {
+            background: rgba(255, 255, 255, 0.4) !important;
+          }
+          .hero-dots button[aria-current="true"] {
+            background: #ffffff !important;
           }
         }
       `}</style>
@@ -415,26 +531,54 @@ export default function App() {
               onBlur={event => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setIsPausedHero(false);
               }}
+              // ФИЗИКА СВАЙПА ПАЛЬЦЕМ
+              onTouchStart={(e) => {
+                setTouchStart(e.targetTouches[0].clientX);
+                setIsPausedHero(true);
+              }}
+              onTouchMove={(e) => setTouchEnd(e.targetTouches[0].clientX)}
+              onTouchEnd={() => {
+                if (!touchStart || !touchEnd) return;
+                const distance = touchStart - touchEnd;
+                
+                if (distance > 50) {
+                  // Свайп влево -> следующий слайд
+                  setActiveHeroSlide(index => (index + 1) % heroSlides.length);
+                } else if (distance < -50) {
+                  // Свайп вправо -> предыдущий слайд
+                  setActiveHeroSlide(index => (index - 1 + heroSlides.length) % heroSlides.length);
+                }
+                
+                setTouchStart(null);
+                setTouchEnd(null);
+                setIsPausedHero(false);
+              }}
             >
-              {heroSlides.map((slide, index) => (
-                <article
-                  key={slide.eyebrow}
-                  className={`hero-slide${activeHeroSlide === index ? ' is-active' : ''}`}
-                  style={{ '--hero-bg': slide.background }}
-                  aria-hidden={activeHeroSlide !== index}
-                  inert={activeHeroSlide !== index ? "true" : undefined}
-                >
-                  <div className="hero-slide__copy">
-                    <span className="hero-slide__eyebrow">{slide.eyebrow}</span>
-                    <h2>{slide.title}</h2>
-                    <p>{slide.description}</p>
-                    <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', marginTop: '24px', marginBottom: '34px' }}>
-                      <Link className="hero-slide__cta" to={slide.to}>{slide.cta}</Link>
+              {/* ПОДВИЖНАЯ ДОРОЖКА (ДВИГАЕТСЯ ЧЕРЕЗ TRANSLATE) */}
+              <div 
+                className="hero-track"
+                style={{ transform: `translateX(-${activeHeroSlide * 100}%)` }}
+              >
+                {heroSlides.map((slide, index) => (
+                  <article
+                    key={slide.eyebrow}
+                    className="hero-slide"
+                    style={{ '--hero-bg': slide.background }}
+                    aria-hidden={activeHeroSlide !== index}
+                    inert={activeHeroSlide !== index ? "true" : undefined}
+                  >
+                    <div className="hero-slide__copy">
+                      <span className="hero-slide__eyebrow">{slide.eyebrow}</span>
+                      <h2>{slide.title}</h2>
+                      <p>{slide.description}</p>
+                      <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', marginTop: '24px', marginBottom: '34px', justifyContent: 'center' }}>
+                        <Link className="hero-slide__cta" to={slide.to}>{slide.cta}</Link>
+                      </div>
                     </div>
-                  </div>
-                  <img className="hero-slide__image" src={slide.image} alt={slide.alt} />
-                </article>
-              ))}
+                    <img className="hero-slide__image" src={slide.image} alt={slide.alt} />
+                  </article>
+                ))}
+              </div>
 
               <div className="hero-dots" aria-label="Выбрать слайд">
                 {heroSlides.map((slide, index) => (
