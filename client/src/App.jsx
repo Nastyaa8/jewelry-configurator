@@ -1,0 +1,506 @@
+import { useState, useEffect, useRef } from 'react';
+import { Routes, Route, Link, useNavigate } from 'react-router-dom';
+
+import Catalog from './pages/Catalog';
+import Login from './pages/Login';
+import ProductDetail from './pages/ProductDetail';
+import Profile from './pages/Profile';
+import Favorites from './pages/Favorites';
+import AdminDashboard from './pages/AdminDashboard.jsx';
+import Checkout from './pages/Checkout.jsx';
+import Configurator from './pages/Configurator.jsx';
+import Lookbook from './components/Lookbook.jsx';
+import NewCollection from './pages/NewCollection.jsx';
+import AtelierStory from './components/AtelierStory.jsx';
+import { useFavorites } from './context/FavoritesContext.jsx';
+import { useApp } from './context/AppContext.jsx';
+
+export default function App() {
+  const navigate = useNavigate();
+  const { favoriteIds } = useFavorites();
+  const { items: cart, removeItem, itemCount, total: cartTotal, isOpen: isCartOpen, setIsOpen: setIsCartOpen, user, logout } = useApp();
+
+  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const [isPausedHero, setIsPausedHero] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const collectionsRef = useRef(null);
+  const aboutRef = useRef(null);
+
+  const heroSlides = [
+    {
+      eyebrow: 'Весенняя коллекция · до 20%',
+      title: <>Сияние, созданное<br />для вас</>,
+      description: 'Откройте украшения, в которых чистота линий встречается с редкими драгоценными камнями.',
+      image: 'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=1500&q=85',
+      alt: 'Золотые ювелирные изделия в мягком солнечном свете',
+      background: '#e5efeb',
+      cta: 'Новая коллекция',
+      to: '/new-collection',
+    },
+    {
+      eyebrow: 'Новое · коллекция Éclat',
+      title: <>Новая грань<br />вечной классики</>,
+      description: 'Современные силуэты и безупречное мастерство — драгоценность на каждый день.',
+      image: 'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=1500&q=85',
+      alt: 'Минималистичные украшения на светлом фоне',
+      background: '#f1ede5',
+      cta: 'Смотреть новую коллекцию',
+      to: '/new-collection',
+    },
+    {
+      eyebrow: 'Свадебная коллекция',
+      title: <>История любви<br />в каждой детали</>,
+      description: 'Обручальные кольца и украшения для моментов, которые останутся с вами навсегда.',
+      image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1500&q=85',
+      alt: 'Свадебные ювелирные украшения',
+      background: '#e9efed',
+      cta: 'В новую коллекцию',
+      to: '/new-collection',
+    },
+    {
+      eyebrow: 'Индивидуальный 3D-дизайн',
+      title: <>Создайте свой<br />уникальный дизайн</>,
+      description: 'Подберите благородный сплав, камень и размер в интерактивном 3D-редакторе под свой стиль.',
+      image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=1500&q=85',
+      alt: 'Кольцо с драгоценным камнем в светлой эстетике',
+      background: '#faf8f5',
+      cta: 'Создать свой дизайн',
+      to: '/configurator',
+    },
+  ];
+
+  useEffect(() => {
+    if (isPausedHero) return undefined;
+    const timer = window.setInterval(() => setActiveHeroSlide(index => (index + 1) % heroSlides.length), 7000);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length, isPausedHero]);
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && isMenuOpen) {
+        setIsMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMenuOpen]);
+
+  const handleLogout = () => logout();
+
+  return (
+    <div className="site-shell">
+      <style>{`
+        .tiffany-burger-btn {
+          position: relative;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 5px;
+          width: 28px;
+          height: 28px;
+          padding: 2px;
+          border: 0;
+          background: transparent;
+          z-index: 1201;
+        }
+
+        .tiffany-burger-line {
+          height: 2px;
+          border-radius: 0;
+          transition:
+            transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+            width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 0.25s ease,
+            background-color 0.25s ease;
+          transform-origin: center;
+        }
+
+        .tiffany-burger-btn:hover .tiffany-burger-line-mid {
+          width: 100%;
+        }
+
+        .tiffany-burger-btn.is-open .tiffany-burger-line-top {
+          transform: translateY(7px) rotate(45deg);
+          background-color: #235E58;
+        }
+
+        .tiffany-burger-btn.is-open .tiffany-burger-line-mid {
+          opacity: 0;
+          transform: scaleX(0);
+        }
+
+        .tiffany-burger-btn.is-open .tiffany-burger-line-bot {
+          transform: translateY(-7px) rotate(-45deg);
+          background-color: #235E58;
+        }
+
+        .tiffany-menu-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(16, 22, 21, 0.42);
+          backdrop-filter: blur(4px);
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+          z-index: 1190;
+        }
+
+        .tiffany-menu-backdrop.is-open {
+          opacity: 1;
+          pointer-events: auto;
+        }
+
+        .tiffany-menu-drawer {
+          position: fixed;
+          top: 0;
+          left: 0;
+          bottom: 0;
+          width: min(360px, 86vw);
+          background: #FAF8F5;
+          border-right: 1px solid #CBE4E1;
+          border-radius: 0;
+          padding: 92px 34px 36px;
+          box-shadow: 24px 0 60px rgba(16, 22, 21, 0.14);
+          transform: translateX(-100%);
+          transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+          z-index: 1200;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          overflow-y: auto;
+        }
+
+        .tiffany-menu-drawer.is-open {
+          transform: translateX(0);
+        }
+
+        .tiffany-menu-section {
+          opacity: 0;
+          transform: translateX(-16px);
+          transition:
+            opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+            transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .tiffany-menu-drawer.is-open .tiffany-menu-section-1 {
+          opacity: 1;
+          transform: translateX(0);
+          transition-delay: 0.12s;
+        }
+
+        .tiffany-menu-drawer.is-open .tiffany-menu-section-2 {
+          opacity: 1;
+          transform: translateX(0);
+          transition-delay: 0.22s;
+        }
+
+        .tiffany-menu-drawer.is-open .tiffany-menu-footer {
+          opacity: 1;
+          transform: translateX(0);
+          transition-delay: 0.3s;
+        }
+
+        .tiffany-menu-link {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 12px;
+          margin: 0 -12px;
+          color: #141918;
+          text-decoration: none;
+          font-size: 14px;
+          letter-spacing: 0.4px;
+          border-left: 2px solid transparent;
+          transition:
+            background-color 0.24s ease,
+            color 0.24s ease,
+            border-color 0.24s ease,
+            padding-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .tiffany-menu-link:hover {
+          background: #EEF7F6;
+          color: #235E58;
+          border-left-color: #5CA9A1;
+          padding-left: 18px;
+        }
+
+        .tiffany-menu-link .menu-arrow {
+          opacity: 0;
+          transform: translateX(-6px);
+          color: #5CA9A1;
+          transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .tiffany-menu-link:hover .menu-arrow {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      `}</style>
+
+      {/* НАВИГАЦИЯ */}
+      <nav className="site-nav" aria-label="Главная навигация">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+          <button
+            type="button"
+            className={`tiffany-burger-btn${isMenuOpen ? ' is-open' : ''}`}
+            aria-label={isMenuOpen ? 'Закрыть меню категорий' : 'Открыть меню категорий'}
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen(!isMenuOpen)}
+          >
+            <div className="tiffany-burger-line tiffany-burger-line-top" style={{ background: '#5CA9A1', width: '100%' }} />
+            <div className="tiffany-burger-line tiffany-burger-line-mid" style={{ background: '#235E58', width: '72%' }} />
+            <div className="tiffany-burger-line tiffany-burger-line-bot" style={{ background: '#5CA9A1', width: '100%' }} />
+          </button>
+
+          <Link to="/" className="site-brand" onClick={() => setIsMenuOpen(false)}>Adamas</Link>
+        </div>
+
+        <div className="site-nav__links">
+          <Link className="optional-link" to="/">Главная</Link>
+          <Link to="/catalog">Каталог</Link>
+          <Link to="/favorites" aria-label="Избранное">
+            <span aria-hidden="true">♡</span><span>Избранное</span>
+            {favoriteIds.length > 0 && <span className="nav-count">{favoriteIds.length}</span>}
+          </Link>
+
+          {user.role ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+              <Link className="optional-link" to="/profile">{user.email}</Link>
+              <button type="button" className="nav-logout" onClick={handleLogout}>Выйти</button>
+            </div>
+          ) : (
+            <Link className="optional-link" to="/login">Вход</Link>
+          )}
+
+          <button type="button" className="nav-cart" onClick={() => setIsCartOpen(true)}>
+            <span>Корзина</span>
+            {itemCount > 0 && <span className="nav-count">{itemCount}</span>}
+          </button>
+        </div>
+      </nav>
+
+      {/* ЗАТЕМНЕНИЕ ФОНА ПРИ ОТКРЫТОМ МЕНЮ */}
+      <div
+        className={`tiffany-menu-backdrop${isMenuOpen ? ' is-open' : ''}`}
+        onClick={() => setIsMenuOpen(false)}
+        aria-hidden="true"
+      />
+
+      {/* АНИМИРОВАННОЕ БУРГЕР-МЕНЮ */}
+      <aside
+        className={`tiffany-menu-drawer${isMenuOpen ? ' is-open' : ''}`}
+        aria-label="Меню разделов"
+        aria-hidden={!isMenuOpen}
+        inert={!isMenuOpen}
+      >
+        <div>
+          <div className="tiffany-menu-section tiffany-menu-section-1" style={{ marginBottom: '32px' }}>
+            <h3 style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '2.2px', color: '#5CA9A1', fontWeight: 700, marginBottom: '14px' }}>
+              Каталог и подбор
+            </h3>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <li>
+                <Link className="tiffany-menu-link" to="/new-collection" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◆</span>Новая коллекция</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+              <li>
+                <Link className="tiffany-menu-link" to="/catalog" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Все украшения</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+              <li>
+                <Link className="tiffany-menu-link" to="/catalog?category=rings" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Кольца и обручальные пары</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+              <li>
+                <Link className="tiffany-menu-link" to="/catalog?category=earrings" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Серьги</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+              <li>
+                <Link className="tiffany-menu-link" to="/catalog?category=necklaces" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Колье и подвески</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+              <li>
+                <Link className="tiffany-menu-link" to="/catalog?category=bracelets" onClick={() => setIsMenuOpen(false)}>
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>◇</span>Браслеты</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="tiffany-menu-section tiffany-menu-section-2" style={{ paddingTop: '24px', borderTop: '1px solid #E3DFD7' }}>
+            <h3 style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '2.2px', color: '#5CA9A1', fontWeight: 700, marginBottom: '14px' }}>
+              Индивидуальный заказ
+            </h3>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <li>
+                <Link
+                  className="tiffany-menu-link"
+                  to="/configurator"
+                  onClick={() => setIsMenuOpen(false)}
+                  style={{ fontWeight: 600, color: '#235E58' }}
+                >
+                  <span><span style={{ color: '#5CA9A1', marginRight: '8px' }}>▪</span>Создать свой дизайн в 3D</span>
+                  <span className="menu-arrow">→</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div
+          className="tiffany-menu-section tiffany-menu-footer"
+          style={{
+            paddingTop: '18px',
+            borderTop: '1px solid #E3DFD7',
+            fontSize: '11px',
+            letterSpacing: '1.5px',
+            textTransform: 'uppercase',
+            color: '#7E8A88'
+          }}
+        >
+          Adamas Atelier · С 1993 года
+        </div>
+      </aside>
+
+      {/* МАРШРУТЫ */}
+      <Routes>
+        <Route path="/" element={
+          <>
+            <header
+              className="home-hero"
+              aria-label="Главные коллекции"
+              onMouseEnter={() => setIsPausedHero(true)}
+              onMouseLeave={() => setIsPausedHero(false)}
+              onFocus={() => setIsPausedHero(true)}
+              onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setIsPausedHero(false);
+              }}
+            >
+              {heroSlides.map((slide, index) => (
+                <article
+                  key={slide.eyebrow}
+                  className={`hero-slide${activeHeroSlide === index ? ' is-active' : ''}`}
+                  style={{ '--hero-bg': slide.background }}
+                  aria-hidden={activeHeroSlide !== index}
+                  inert={activeHeroSlide !== index}
+                >
+                  <div className="hero-slide__copy">
+                    <span className="hero-slide__eyebrow">{slide.eyebrow}</span>
+                    <h2>{slide.title}</h2>
+                    <p>{slide.description}</p>
+                    <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap', marginTop: '24px', marginBottom: '34px' }}>
+                      <Link className="hero-slide__cta" to={slide.to}>{slide.cta}</Link>
+                    </div>
+                  </div>
+                  <img className="hero-slide__image" src={slide.image} alt={slide.alt} />
+                </article>
+              ))}
+
+              <div className="hero-dots" aria-label="Выбрать слайд">
+                {heroSlides.map((slide, index) => (
+                  <button
+                    key={slide.eyebrow}
+                    type="button"
+                    aria-label={`Слайд ${index + 1}: ${slide.eyebrow}`}
+                    aria-current={activeHeroSlide === index}
+                    onClick={() => setActiveHeroSlide(index)}
+                  />
+                ))}
+              </div>
+
+              <div className="hero-controls">
+                <span className="hero-controls__count">
+                  {String(activeHeroSlide + 1).padStart(2, '0')} / {String(heroSlides.length).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  className="hero-controls__arrow"
+                  aria-label="Предыдущий слайд"
+                  onClick={() => setActiveHeroSlide(index => (index - 1 + heroSlides.length) % heroSlides.length)}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="hero-controls__arrow"
+                  aria-label="Следующий слайд"
+                  onClick={() => setActiveHeroSlide(index => (index + 1) % heroSlides.length)}
+                >
+                  ›
+                </button>
+              </div>
+            </header>
+
+            <div ref={collectionsRef}><Lookbook /></div>
+            <div ref={aboutRef}><AtelierStory /></div>
+          </>
+        } />
+
+        <Route path="/new-collection" element={<NewCollection />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/catalog/:id" element={<ProductDetail />} />
+        <Route path="/catalog" element={<Catalog />} />
+        <Route path="/favorites" element={<Favorites />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/admin" element={user.role === 'admin' ? <AdminDashboard /> : <Login />} />
+        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/configurator" element={<Configurator />} />
+      </Routes>
+
+      {/* ФУТЕР */}
+      <footer className="site-footer">
+        <span>© 2026 Adamas Jewelry</span>
+      </footer>
+
+      {/* КОРЗИНА */}
+      {isCartOpen && (
+        <div className="cart-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setIsCartOpen(false); }}>
+          <div className="cart-drawer" onMouseDown={e => e.stopPropagation()}>
+            <div className="cart-drawer__header">
+              <h2 id="cart-title" style={{ fontSize: '22px', fontWeight: 300, textTransform: 'uppercase' }}>Ваш заказ</h2>
+              <button type="button" onClick={() => setIsCartOpen(false)}>&times;</button>
+            </div>
+            <div className="cart-drawer__items">
+              {cart.length === 0 ? (
+                <p style={{ color: 'var(--muted)', textAlign: 'center', marginTop: '50px' }}>Корзина пуста</p>
+              ) : (
+                cart.map(item => (
+                  <div key={item.key} className="cart-item">
+                    <div style={{ flex: 1 }}>
+                      <div className="cart-item__name">{item.title}</div>
+                      <div className="cart-item__price">{(item.price * item.quantity).toLocaleString('ru-RU')} ₽</div>
+                    </div>
+                    <button className="cart-item__remove" onClick={() => removeItem(item.key)}>×</button>
+                  </div>
+                ))
+              )}
+            </div>
+            {cart.length > 0 && (
+              <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #222' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '25px', fontSize: '18px' }}>
+                  <span>Итого:</span>
+                  <span style={{ fontWeight: 'bold' }}>{cartTotal.toLocaleString('ru-RU')} ₽</span>
+                </div>
+                <button onClick={() => { setIsCartOpen(false); navigate('/checkout'); }} className="cart-checkout-button">Оформить заказ</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

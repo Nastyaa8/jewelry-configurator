@@ -1,0 +1,494 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useCart } from '../context/CartContext.jsx';
+
+export const NEW_COLLECTION_ITEMS = [
+  {
+    _id: 'new-eclat-solitaire',
+    title: 'Кольцо Éclat Solitaire',
+    category: 'rings',
+    metal: 'Белое и розовое золото 585 · Бриллиант',
+    price: 148000,
+    size: '17',
+    description: 'Центральный бриллиант в ореоле микропаве и утончённая раздвоенная шинка.',
+    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=900&q=80',
+    isNew: true
+  },
+  {
+    _id: 'new-lumiere-drop',
+    title: 'Серьги Lumière Hoop',
+    category: 'earrings',
+    metal: 'Желтое золото 585',
+    price: 112000,
+    size: '17',
+    description: 'Объёмные витые серьги-кольца с мягким светоотражением на каждый день.',
+    image: 'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=900&q=80',
+    isNew: true
+  },
+  {
+    _id: 'new-aura-fine',
+    title: 'Колье Aura Pendant',
+    category: 'necklaces',
+    metal: 'Белое золото 585',
+    price: 96000,
+    size: '17',
+    description: 'Изящный кулон на тонкой цепочке, который красиво ложится в ключичную линию.',
+    image: 'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80',
+    isNew: true
+  },
+  {
+    _id: 'new-tender-line',
+    title: 'Шинка Pavé Atelier',
+    category: 'rings',
+    metal: 'Белое золото 585',
+    price: 129000,
+    size: '17',
+    description: 'Детализированная боковая грань с россыпью камней для игры света при повороте руки.',
+    image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=900&q=80',
+    isNew: true
+  }
+];
+
+const EDITORIAL_CARDS = [
+  {
+    id: 'ring-card',
+    height: '490px',
+    eyebrow: 'Новая коллекция · Кольца',
+    title: 'Тихое сияние',
+    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=1000&q=85',
+    alt: 'Кольцо с бриллиантом и россыпью камней на тёмном фоне',
+    hotspots: [
+      { id: 'spot-halo', x: '29%', y: '52%', label: 'Каст и ореол', product: NEW_COLLECTION_ITEMS[0] },
+      { id: 'spot-shank', x: '56%', y: '44%', label: 'Шинка с паве', product: NEW_COLLECTION_ITEMS[3] }
+    ]
+  },
+  {
+    id: 'earrings-card',
+    height: '380px',
+    eyebrow: 'Новая коллекция · Серьги',
+    title: 'Современная классика',
+    image: 'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=1000&q=85',
+    alt: 'Золотые серьги-кольца на светлом камне в мягких тенях',
+    hotspots: [
+      { id: 'spot-earring', x: '50%', y: '63%', label: 'Витая серьга', product: NEW_COLLECTION_ITEMS[1] }
+    ]
+  },
+  {
+    id: 'necklace-card',
+    height: '530px',
+    eyebrow: 'Новая коллекция · Колье',
+    title: 'Золотой час',
+    image: 'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=1000&q=85',
+    alt: 'Тонкое колье с подвеской на ключицах',
+    hotspots: [
+      { id: 'spot-pendant', x: '54%', y: '56%', label: 'Подвеска', product: NEW_COLLECTION_ITEMS[2] }
+    ]
+  }
+];
+
+export default function Lookbook() {
+  const navigate = useNavigate();
+  const { addItem } = useCart();
+  const [activeSpotId, setActiveSpotId] = useState('spot-halo');
+  const [hoveredCardId, setHoveredCardId] = useState(null);
+  const [addedId, setAddedId] = useState(null);
+
+  const handleQuickAdd = (product) => {
+    addItem(product, { size: product.size });
+    setAddedId(product._id);
+    window.setTimeout(() => {
+      setAddedId(prev => (prev === product._id ? null : prev));
+    }, 1800);
+  };
+
+  return (
+    <section
+      aria-label="Лукбук новой коллекции"
+      style={{
+        maxWidth: '1260px',
+        margin: '0 auto',
+        padding: '80px 24px'
+      }}
+    >
+      <style>{`
+        .editorial-lookbook-grid {
+          display: grid;
+          grid-template-columns: repeat(12, minmax(0, 1fr));
+          gap: 28px;
+          align-items: start;
+        }
+        .editorial-card-1 {
+          grid-column: span 5;
+          margin-top: 0;
+        }
+        .editorial-card-2 {
+          grid-column: span 3;
+          margin-top: 56px;
+        }
+        .editorial-card-3 {
+          grid-column: span 4;
+          margin-top: 16px;
+        }
+
+        .sharp-editorial-card {
+          position: relative;
+          border-radius: 0;
+          overflow: visible;
+          background: #F4F2EE;
+          box-shadow: 0 16px 36px rgba(17, 24, 23, 0.08);
+          transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform;
+        }
+
+        .sharp-editorial-media {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          border-radius: 0;
+          overflow: hidden;
+        }
+
+        .tiffany-collection-btn {
+          position: relative;
+          overflow: hidden;
+          padding: 11px 22px;
+          background: #EEF7F6;
+          color: #235E58;
+          border: 1px solid #CBE4E1;
+          border-radius: 0;
+          font-size: 11px;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 1.2px;
+          cursor: pointer;
+          transition:
+            background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+            color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+            transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .tiffany-collection-btn::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: -110%;
+          width: 75%;
+          height: 100%;
+          background: linear-gradient(
+            115deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.65) 50%,
+            transparent 100%
+          );
+          transform: skewX(-20deg);
+          transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+          pointer-events: none;
+        }
+
+        .tiffany-collection-btn:hover {
+          background: #5CA9A1;
+          color: #FFFFFF;
+          border-color: #5CA9A1;
+          box-shadow: 0 10px 24px rgba(92, 169, 161, 0.28);
+          transform: translateY(-2px);
+        }
+
+        .tiffany-collection-btn:hover::before {
+          left: 140%;
+        }
+
+        .tiffany-collection-btn:active {
+          transform: translateY(0);
+        }
+
+        .tiffany-collection-btn .btn-arrow {
+          display: inline-block;
+          margin-left: 4px;
+          transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .tiffany-collection-btn:hover .btn-arrow {
+          transform: translateX(5px);
+        }
+
+        @keyframes tiffanyPulse {
+          0% {
+            box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.65);
+          }
+          70% {
+            box-shadow: 0 0 0 11px rgba(255, 255, 255, 0);
+          }
+          100% {
+            box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+          }
+        }
+
+        @keyframes hotspotPop {
+          from {
+            opacity: 0;
+            transform: translate(-50%, 6px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+
+        .hotspot-pulse-btn {
+          animation: tiffanyPulse 2.4s infinite;
+        }
+
+        .hotspot-popover-card {
+          animation: hotspotPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @media (max-width: 960px) {
+          .editorial-lookbook-grid {
+            grid-template-columns: 1fr;
+          }
+          .editorial-card-1,
+          .editorial-card-2,
+          .editorial-card-3 {
+            grid-column: span 1;
+            margin-top: 0;
+          }
+        }
+      `}</style>
+
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          flexWrap: 'wrap',
+          gap: '16px',
+          marginBottom: '40px'
+        }}
+      >
+        <div>
+          <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '2.5px', color: '#6F8582' }}>
+            Новая коллекция
+          </span>
+          <h2 style={{ fontSize: '32px', fontWeight: 300, letterSpacing: '2px', textTransform: 'uppercase', margin: '8px 0 0 0', color: '#141918' }}>
+            Украшения в фокусе
+          </h2>
+        </div>
+
+        <button
+          type="button"
+          className="tiffany-collection-btn"
+          onClick={() => navigate('/new-collection')}
+        >
+          Вся новая коллекция <span className="btn-arrow">→</span>
+        </button>
+      </div>
+
+      <div className="editorial-lookbook-grid">
+        {EDITORIAL_CARDS.map((card, idx) => {
+          const cardClass =
+            idx === 0 ? 'editorial-card-1' : idx === 1 ? 'editorial-card-2' : 'editorial-card-3';
+          const isHovered = hoveredCardId === card.id;
+
+          return (
+            <article
+              key={card.id}
+              className={`sharp-editorial-card ${cardClass}`}
+              onMouseEnter={() => setHoveredCardId(card.id)}
+              onMouseLeave={() => setHoveredCardId(null)}
+              style={{
+                height: card.height,
+                transform: isHovered ? 'scale(1.04)' : 'scale(1)',
+                boxShadow: isHovered
+                  ? '0 24px 48px rgba(17, 24, 23, 0.14)'
+                  : '0 16px 36px rgba(17, 24, 23, 0.08)',
+                zIndex: isHovered ? 15 : 1
+              }}
+            >
+              <div className="sharp-editorial-media">
+                <img
+                  src={card.image}
+                  alt={card.alt}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    transform: 'none'
+                  }}
+                />
+
+                {/* Скользящий световой блик при наведении */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: isHovered ? '150%' : '-120%',
+                    width: '65%',
+                    height: '100%',
+                    background:
+                      'linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.06) 35%, rgba(238, 247, 246, 0.28) 50%, transparent 100%)',
+                    transform: 'skewX(-18deg)',
+                    transition: 'left 0.9s cubic-bezier(0.22, 1, 0.36, 1)',
+                    pointerEvents: 'none',
+                    zIndex: 3
+                  }}
+                />
+
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                      'linear-gradient(to top, rgba(15, 21, 20, 0.8) 0%, rgba(15, 21, 20, 0.14) 48%, rgba(15, 21, 20, 0.04) 100%)',
+                    pointerEvents: 'none',
+                    zIndex: 2
+                  }}
+                />
+
+                <div
+                  onClick={() => navigate('/new-collection')}
+                  style={{
+                    position: 'absolute',
+                    left: '22px',
+                    right: '22px',
+                    bottom: '20px',
+                    color: '#FFFFFF',
+                    cursor: 'pointer',
+                    zIndex: 4
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '10px',
+                      textTransform: 'uppercase',
+                      letterSpacing: '2px',
+                      color: '#CBE4E1',
+                      marginBottom: '6px'
+                    }}
+                  >
+                    {card.eyebrow}
+                  </div>
+                  <h3 style={{ fontSize: '24px', fontWeight: 400, margin: 0, lineHeight: 1.2 }}>
+                    {card.title}
+                  </h3>
+                </div>
+              </div>
+
+              {card.hotspots.map((spot) => {
+                const isOpen = activeSpotId === spot.id;
+                const isAdded = addedId === spot.product._id;
+
+                return (
+                  <div
+                    key={spot.id}
+                    style={{
+                      position: 'absolute',
+                      left: spot.x,
+                      top: spot.y,
+                      transform: 'translate(-50%, -50%)',
+                      zIndex: isOpen ? 30 : 12
+                    }}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`${spot.label}: ${spot.product.title}`}
+                      aria-expanded={isOpen}
+                      onClick={() => setActiveSpotId(isOpen ? null : spot.id)}
+                      className="hotspot-pulse-btn"
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '50%',
+                        background: isOpen ? '#5CA9A1' : 'rgba(255, 255, 255, 0.34)',
+                        border: '1.5px solid #FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        backdropFilter: 'blur(4px)',
+                        transition: 'background-color 0.2s ease, transform 0.2s ease',
+                        transform: isOpen ? 'scale(1.1)' : 'scale(1)'
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '8px',
+                          height: '8px',
+                          borderRadius: '50%',
+                          background: '#FFFFFF'
+                        }}
+                      />
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        className="hotspot-popover-card"
+                        style={{
+                          position: 'absolute',
+                          bottom: '42px',
+                          left: '50%',
+                          width: '236px',
+                          background: '#FFFFFF',
+                          color: '#1D3B38',
+                          border: '1px solid #CBE4E1',
+                          borderRadius: '0',
+                          padding: '14px',
+                          boxShadow: '0 16px 36px rgba(15, 24, 23, 0.18)',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: '10px',
+                            textTransform: 'uppercase',
+                            letterSpacing: '1.2px',
+                            color: '#235E58',
+                            fontWeight: 700,
+                            marginBottom: '4px'
+                          }}
+                        >
+                          {spot.label}
+                        </div>
+                        <div style={{ fontSize: '14px', fontWeight: 600, color: '#111', marginBottom: '4px' }}>
+                          {spot.product.title}
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#666', lineHeight: 1.45, marginBottom: '10px' }}>
+                          {spot.product.metal}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                          <strong style={{ fontSize: '14px', color: '#111' }}>
+                            {spot.product.price.toLocaleString('ru-RU')} ₽
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAdd(spot.product)}
+                            style={{
+                              padding: '7px 11px',
+                              background: isAdded ? '#235E58' : '#5CA9A1',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '0',
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.8px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {isAdded ? 'Добавлено' : 'В корзину'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
