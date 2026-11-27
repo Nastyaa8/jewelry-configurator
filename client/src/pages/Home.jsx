@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, ContactShadows, PresentationControls, useGLTF } from '@react-three/drei';
 import { useCart } from '../context/CartContext.jsx';
@@ -14,6 +14,63 @@ const SHOWCASE_RINGS = [
   { id: 'showcase-celeste', title: 'Кольцо Céleste Blanc', metalName: 'Белое золото 18K', gemName: 'Бриллиант', metalCode: 'white', gemCode: 'diamond', metalColor: '#E8E9EB', gemColor: '#FFFFFF', price: 185000 },
   { id: 'showcase-soleil', title: 'Кольцо Soleil Doré', metalName: 'Желтое золото 18K', gemName: 'Изумруд', metalCode: 'yellow', gemCode: 'emerald', metalColor: '#E5C158', gemColor: '#045F20', price: 170000 },
   { id: 'showcase-aurora', title: 'Кольцо Aurora Rose', metalName: 'Розовое золото 18K', gemName: 'Рубин', metalCode: 'rose', gemCode: 'ruby', metalColor: '#E4A090', gemColor: '#9B111E', price: 155000 }
+];
+
+const LOOKBOOK_TILES = [
+  {
+    id: 'tile-1',
+    eyebrow: 'Вечерний выход',
+    title: 'Сияние золота',
+    image: '/lookbook/lookbook-1.webp',
+    hotspots: [
+      {
+        id: 'hs-1',
+        top: '38%',
+        left: '52%',
+        eyebrow: 'Кольцо',
+        name: 'Céleste Blanc',
+        description: 'Белое золото 18K, бриллиант круглой огранки',
+        price: '185 000 ₽',
+        link: '/catalog?category=rings',
+      },
+    ],
+  },
+  {
+    id: 'tile-2',
+    eyebrow: 'Повседневный люкс',
+    title: 'Тёплый акцент',
+    image: '/lookbook/lookbook-2.webp',
+    hotspots: [
+      {
+        id: 'hs-2',
+        top: '54%',
+        left: '46%',
+        eyebrow: 'Серьги',
+        name: 'Soleil Doré',
+        description: 'Жёлтое золото 18K, изумрудный акцент',
+        price: '170 000 ₽',
+        link: '/catalog?category=earrings',
+      },
+    ],
+  },
+  {
+    id: 'tile-3',
+    eyebrow: 'Коллекция',
+    title: 'Глубина цвета',
+    image: '/lookbook/lookbook-3.webp',
+    hotspots: [
+      {
+        id: 'hs-3',
+        top: '44%',
+        left: '58%',
+        eyebrow: 'Колье',
+        name: 'Aurora Rose',
+        description: 'Розовое золото 18K, рубиновый оттенок',
+        price: '155 000 ₽',
+        link: '/catalog?category=necklaces',
+      },
+    ],
+  },
 ];
 
 function ShowcaseRingModel({ metalColor, gemColor }) {
@@ -51,6 +108,78 @@ function ShowcaseRingModel({ metalColor, gemColor }) {
   );
 }
 useGLTF.preload('/gold_ring_with_diamond.glb');
+
+function LookbookSection() {
+  const [activeHotspot, setActiveHotspot] = useState(null);
+
+  return (
+    <section className="lookbook-section">
+      <div className="lookbook-heading">
+        <p className="lookbook-eyebrow">Украшения в фокусе</p>
+        <h2>Детали, которые притягивают взгляд</h2>
+        <p>Нажмите на кружочек на изображении, чтобы открыть информацию об украшении.</p>
+      </div>
+
+      <div className="lookbook-grid">
+        {LOOKBOOK_TILES.map((tile, idx) => (
+          <div
+            key={tile.id}
+            className="lookbook-tile"
+            style={{ aspectRatio: idx === 0 ? '4 / 5' : '1 / 1' }}
+          >
+            <img src={tile.image} alt={tile.title} />
+            <div className="lookbook-tile__shade" />
+            <div className="lookbook-tile__caption">
+              <span>{tile.eyebrow}</span>
+              <h3>{tile.title}</h3>
+            </div>
+
+            {tile.hotspots.map((spot) => {
+              const isOpen = activeHotspot === spot.id;
+              return (
+                <div
+                  key={spot.id}
+                  className="lookbook-hotspot"
+                  style={{ top: spot.top, left: spot.left }}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-label={`Подробнее: ${spot.name}`}
+                    className={`lookbook-hotspot__button ${isOpen ? 'is-active' : ''}`}
+                    onClick={() => setActiveHotspot((prev) => (prev === spot.id ? null : spot.id))}
+                  >
+                    <span />
+                  </button>
+
+                  {isOpen && (
+                    <div className="lookbook-product-card">
+                      <button
+                        type="button"
+                        aria-label="Закрыть"
+                        className="lookbook-product-card__close"
+                        onClick={() => setActiveHotspot(null)}
+                      >
+                        ×
+                      </button>
+                      <span className="lookbook-product-card__eyebrow">{spot.eyebrow}</span>
+                      <strong>{spot.name}</strong>
+                      <span className="lookbook-product-card__description">{spot.description}</span>
+                      <span className="lookbook-product-card__price">{spot.price}</span>
+                      <Link to={spot.link} className="lookbook-product-card__link">
+                        Смотреть в каталоге
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   const navigate = useNavigate();
@@ -201,6 +330,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <LookbookSection />
 
     </div>
   );
