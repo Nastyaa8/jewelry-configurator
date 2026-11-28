@@ -3,7 +3,9 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
+import MailSettings from '../models/MailSettings.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { resetMailTransporter } from '../services/emailService.js';
 
 const router = express.Router();
 const ORDER_STATUSES = ['Ожидает оплаты', 'Собирается на складе', 'В пути', 'Доставлен'];
@@ -11,6 +13,72 @@ const ORDER_STATUSES = ['Ожидает оплаты', 'Собирается н�
 router.use(requireAuth, requireAdmin);
 
 router.get('/me', (req, res) => res.json({ success: true, data: { id: req.user.id, role: req.user.role } }));
+
+router.get('/mail-settings', async (req, res) => {
+  try {
+    const settings = await MailSettings.findOne({ key: 'default' }).lean();
+    return res.json({
+      success: true,
+      data: {
+        host: settings?.host || process.env.SMTP_HOST || '',
+        port: settings?.port || Number(process.env.SMTP_PORT || 587),
+        secure: typeof settings?.secure === 'boolean'
+          ? settings.secure
+          : String(process.env.SMTP_SECURE || '').toLowerCase() === 'true',
+        user: settings?.user || process.env.SMTP_USER || '',
+        from: settings?.from || process.env.MAIL_FROM || '',
+        hasPassword: Boolean(settings?.pass || process.env.SMTP_PASS),
+      },
+    });
+  } catch (error) {
+    console.error('Failed to load mail settings:', error);
+    return res.status(500).json({ success: false, message: 'Ошибка загрузки настроек почты' });
+  }
+});
+
+router.put('/mail-settings', async (req, res) => {
+  try {
+    const { host, port, secure, user, pass, from } = req.body || {};
+    const existing = await MailSettings.findOne({ key: 'default' }).lean();
+
+    const nextPass = typeof pass === 'string' && pass.trim()
+      ? pass.replace(/\s+/g, '')
+      : (existing?.pass || '');
+
+    const updated = await MailSettings.findOneAndUpdate(
+      { key: 'default' },
+      {
+        $set: {
+          key: 'default',
+          host: typeof host === 'string' ? host.trim() : (existing?.host || ''),
+          port: Number(port) > 0 ? Number(port) : (existing?.port || 587),
+          secure: Boolean(secure),
+          user: typeof user === 'string' ? user.trim() : (existing?.user || ''),
+          pass: nextPass,
+          from: typeof from === 'string' ? from.trim() : (existing?.from || ''),
+        },
+      },
+      { upsert: true, returnDocument: 'after', runValidators: true }
+    ).lean();
+
+    resetMailTransporter();
+
+    return res.json({
+      success: true,
+      data: {
+        host: updated.host,
+        port: updated.port,
+        secure: updated.secure,
+        user: updated.user,
+        from: updated.from,
+        hasPassword: Boolean(updated.pass),
+      },
+    });
+  } catch (error) {
+    console.error('Failed to save mail settings:', error);
+    return res.status(500).json({ success: false, message: 'Ошибка сохранения настроек почты' });
+  }
+});
 
 router.get('/orders', async (req, res) => {
   try {
@@ -99,7 +167,7 @@ router.patch('/customers/:id', async (req, res) => {
         return res.status(409).json({ success: false, message: 'Нельзя заблокировать последнего активного администратора' });
       }
     }
-    const customer = await User.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true })
+    const customer = await User.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true })
       .select('email role isBlocked createdAt').lean();
     if (!customer) return res.status(404).json({ success: false, message: 'Пользователь не найден' });
     return res.json({ success: true, data: customer });
@@ -170,7 +238,7 @@ router.patch('/products/:id', async (req, res) => {
     if ('price' in update) update.price = Number(update.price);
     if ('images' in update) update.images = update.images.map(url => url.trim());
     for (const key of ['metal', 'gem', 'description']) if (typeof update[key] === 'string') update[key] = update[key].trim();
-    const product = await Product.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
+    const product = await Product.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true });
     if (!product) return res.status(404).json({ success: false, message: 'Товар не найден' });
     return res.json({ success: true, data: product });
   } catch (error) {

@@ -1,114 +1,299 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
 import { API_URL } from '../api.js';
+import { FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
+
+const DETAIL_ZOOM_SCALE = 1.3;
+const DEFAULT_SIZES = ['16', '17', '18', '19', '20'];
+
+function findFallbackProduct(productId) {
+  return FALLBACK_NEW_COLLECTION.find(item => String(item._id) === String(productId)) || null;
+}
+
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { addItem } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
+
+  const stateProduct = location.state?.product;
+  const initialProduct =
+    stateProduct && String(stateProduct._id) === String(id)
+      ? stateProduct
+      : findFallbackProduct(id);
+
+  const [product, setProduct] = useState(initialProduct);
+  const [loading, setLoading] = useState(!initialProduct);
   const [selectedSize, setSelectedSize] = useState('17');
   const [activeImage, setActiveImage] = useState(0);
-  const isFav = product ? isFavorite(product._id) : false;
+  const [added, setAdded] = useState(false);
+  const [poppingFav, setPoppingFav] = useState(false);
+  const imageBoxRef = useRef(null);
+
+  const isFav = product?._id ? isFavorite(product._id) : false;
 
   useEffect(() => {
+    const currentStateProduct = location.state?.product;
+    const backupProduct =
+      currentStateProduct && String(currentStateProduct._id) === String(id)
+        ? currentStateProduct
+        : findFallbackProduct(id);
+
+    setActiveImage(0);
+    setAdded(false);
+
+    if (backupProduct) {
+      setProduct(backupProduct);
+      const sizes = Array.isArray(backupProduct.sizes) && backupProduct.sizes.length > 0
+        ? backupProduct.sizes.map(String)
+        : DEFAULT_SIZES;
+      setSelectedSize(sizes[0]);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     axios.get(`${API_URL}/api/products`)
       .then(response => {
-        if (response.data.success) {
-          setProduct(response.data.data.find(p => p._id === id));
+        if (response.data?.success && Array.isArray(response.data.data)) {
+          const found = response.data.data.find(p => String(p._id) === String(id));
+          const resolved = found || backupProduct || null;
+          setProduct(resolved);
+          if (resolved) {
+            const sizes = Array.isArray(resolved.sizes) && resolved.sizes.length > 0
+              ? resolved.sizes.map(String)
+              : DEFAULT_SIZES;
+            setSelectedSize(prev => (sizes.includes(prev) ? prev : sizes[0]));
+          }
+        } else {
+          setProduct(backupProduct || null);
         }
       })
+      .catch(err => {
+        console.error('Ошибка загрузки товара:', err);
+        setProduct(backupProduct || null);
+      })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, location.state]);
 
-  if (loading) return <div style={{ padding: '140px 50px', textAlign: 'center' }}>Загрузка украшения...</div>;
-  if (!product) return <div style={{ padding: '140px 50px', textAlign: 'center' }}>Товар не найден</div>;
+  const resetZoom = (el) => {
+    if (!el) return;
+    el.style.setProperty('--zoom-x', '0px');
+    el.style.setProperty('--zoom-y', '0px');
+  };
+
+  const handleMouseMove = (e) => {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const normX = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
+    const normY = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
+
+    const maxShiftX = (rect.width * (DETAIL_ZOOM_SCALE - 1)) / 2;
+    const maxShiftY = (rect.height * (DETAIL_ZOOM_SCALE - 1)) / 2;
+
+    const translateX = -normX * 2 * maxShiftX;
+    const translateY = -normY * 2 * maxShiftY;
+
+    el.style.setProperty('--zoom-x', `${translateX.toFixed(1)}px`);
+    el.style.setProperty('--zoom-y', `${translateY.toFixed(1)}px`);
+  };
+
+  const handleMouseLeave = (e) => {
+    resetZoom(e.currentTarget);
+  };
+
+  const handleSelectThumbnail = (idx) => {
+    setActiveImage(idx);
+    resetZoom(imageBoxRef.current);
+  };
+
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/catalog');
+    }
+  };
+
+  const handleAddToCart = () => {
+    if (!product) return;
+    addItem(product, { size: activeSize });
+    setAdded(true);
+    window.setTimeout(() => {
+      setAdded(false);
+    }, 1200);
+  };
+
+  const handleToggleFavorite = () => {
+    if (!product?._id) return;
+    const willBeFavorite = !isFav;
+    toggleFavorite(product._id);
+
+    if (willBeFavorite) {
+      setPoppingFav(true);
+      window.setTimeout(() => {
+        setPoppingFav(false);
+      }, 380);
+    }
+  };
+
+  if (loading) {
+    return (
+      <main className="product-detail-page">
+        <div style={{ maxWidth: '1140px', margin: '0 auto' }}>
+          <p style={{ color: 'var(--muted)' }}>Загрузка украшения...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product) {
+    return (
+      <main className="product-detail-page">
+        <div style={{ maxWidth: '1140px', margin: '0 auto' }}>
+          <button type="button" onClick={handleBack} className="product-detail-back-btn">
+            ← Назад
+          </button>
+          <p style={{ color: 'var(--muted)', marginBottom: '20px' }}>Товар не найден</p>
+          <button
+            type="button"
+            onClick={() => navigate('/catalog')}
+            className="catalog-minimal-btn"
+          >
+            В каталог →
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
+    ? product.sizes.map(String)
+    : DEFAULT_SIZES;
+  const activeSize = sizes.includes(selectedSize) ? selectedSize : sizes[0];
+  const formattedPrice = (Number(product.price) || 0).toLocaleString('ru-RU');
+  const articleCode = String(product._id || '').slice(-6).toUpperCase();
 
   return (
-    <div style={{ padding: '130px 28px 80px', maxWidth: '1140px', margin: '0 auto', background: '#FFFFFF', color: '#222' }}>
-      <button onClick={() => navigate('/catalog')} style={{ background: 'none', border: 'none', color: '#777', cursor: 'pointer', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '30px' }}>
-        ← Назад в каталог
-      </button>
+    <main className="product-detail-page">
+      <div style={{ maxWidth: '1140px', margin: '0 auto' }}>
+        <button type="button" onClick={handleBack} className="product-detail-back-btn">
+          ← Назад
+        </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '50px', alignItems: 'start' }}>
-        <div>
-          <div style={{ height: '440px', background: '#FAF8F5', border: '1px solid #EAEAEA', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-            {product.images?.length ? (
-              <img src={product.images[activeImage]} alt={product.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            ) : (
-              <span style={{ fontSize: '64px' }}>💍</span>
+        <div className="product-detail-layout">
+          <div>
+            <div
+              ref={imageBoxRef}
+              className="product-detail-main-image"
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+            >
+              {product.images?.length ? (
+                <img
+                  src={product.images[activeImage] || product.images[0]}
+                  alt={product.title}
+                  className="product-detail-image"
+                />
+              ) : (
+                <div className="catalog-media-placeholder" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <span>ADAMAS</span>
+                  <small>Фото скоро появится</small>
+                </div>
+              )}
+              <span className="product-stock-badge">В наличии</span>
+            </div>
+
+            {product.images?.length > 1 && (
+              <div className="product-detail-thumbs">
+                {product.images.map((img, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSelectThumbnail(idx)}
+                    className={`product-detail-thumb ${activeImage === idx ? 'is-selected' : ''}`}
+                    aria-label={`Ракурс ${idx + 1}`}
+                  >
+                    <img src={img} alt={`${product.title} — ракурс ${idx + 1}`} />
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-          {product.images?.length > 1 && (
-            <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
-              {product.images.map((img, idx) => (
-                <button key={idx} onClick={() => setActiveImage(idx)} style={{ width: '70px', height: '70px', padding: 0, border: activeImage === idx ? '2px solid #222' : '1px solid #EAEAEA', cursor: 'pointer' }}>
-                  <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </button>
-              ))}
+
+          <div className="product-detail-info">
+            <div className="product-detail-meta">
+              {[product.metal, product.gem || product.stone].filter(Boolean).join(' · ')}
             </div>
-          )}
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <span style={{ fontSize: '11px', color: '#888', textTransform: 'uppercase', letterSpacing: '2px' }}>
-            {product.metal} · {product.gem}
-          </span>
-          <h1 style={{ fontSize: '32px', fontWeight: 300, margin: 0 }}>{product.title}</h1>
-          <span style={{ color: '#999', fontSize: '12px' }}>Артикул: {product._id.slice(-6).toUpperCase()}</span>
+            <h1 className="product-detail-title">{product.title}</h1>
 
-          <div style={{ fontSize: '28px', fontWeight: 500, color: '#111' }}>
-            {product.price.toLocaleString('ru-RU')} ₽
-          </div>
+            {articleCode && (
+              <span className="product-detail-sku">Артикул: {articleCode}</span>
+            )}
 
-          <p style={{ color: '#555', fontSize: '14px', lineHeight: 1.8, borderTop: '1px solid #EAEAEA', borderBottom: '1px solid #EAEAEA', padding: '20px 0', margin: 0 }}>
-            {product.description} Каждое украшение сопровождается сертификатом подлинности ювелирного дома Adamas.
-          </p>
+            <div className="product-detail-price">{formattedPrice} ₽</div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '11px', color: '#777', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>Размер:</label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {['16', '17', '18', '19', '20'].map(size => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => setSelectedSize(size)}
-                  style={{
-                    width: '40px', height: '40px', borderRadius: '4px', fontSize: '12px', cursor: 'pointer',
-                    background: selectedSize === size ? '#E5DED5' : '#FAF8F5',
-                    color: '#222', border: `1px solid ${selectedSize === size ? '#B8AC99' : '#E5DED5'}`,
-                    fontWeight: selectedSize === size ? 'bold' : 'normal'
-                  }}
+            <p className="product-detail-desc">
+              {product.description} Каждое украшение сопровождается сертификатом подлинности ювелирного дома Adamas.
+            </p>
+
+            <div className="catalog-size-picker">
+              <span className="catalog-size-label">Размер</span>
+              <div className="catalog-size-list">
+                {sizes.map(size => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => setSelectedSize(size)}
+                    className={`catalog-size-btn ${activeSize === size ? 'is-selected' : ''}`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="product-detail-actions">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className={`product-detail-cart-btn ${added ? 'is-added' : ''}`}
+              >
+                {added ? 'Добавлено ✓' : 'Добавить в корзину'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleFavorite}
+                className={`product-detail-fav-btn ${isFav ? 'is-active' : ''} ${poppingFav ? 'is-popping' : ''}`}
+                title={isFav ? 'Убрать из списка желаний' : 'Сохранить'}
+                aria-label={isFav ? 'Убрать из списка желаний' : 'Сохранить'}
+                aria-pressed={isFav}
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill={isFav ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
-                  {size}
-                </button>
-              ))}
+                  <path d="M12 20.5C12 20.5 3.5 15.1 3.5 8.8C3.5 5.9 5.7 3.8 8.4 3.8C10.1 3.8 11.4 4.6 12 5.8C12.6 4.6 13.9 3.8 15.6 3.8C18.3 3.8 20.5 5.9 20.5 8.8C20.5 15.1 12 20.5 12 20.5Z" />
+                </svg>
+              </button>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: '12px', marginTop: '10px' }}>
-            <button
-              type="button"
-              onClick={() => addItem(product, { size: selectedSize })}
-              style={{ flex: 1, padding: '16px', background: '#FAF8F5', color: '#222', border: '1px solid #D1C7B7', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1.5px', cursor: 'pointer' }}
-            >
-              Добавить в корзину
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleFavorite(product._id)}
-              style={{ width: '52px', background: '#FAF8F5', border: '1px solid #D1C7B7', borderRadius: '4px', cursor: 'pointer', fontSize: '20px', color: isFav ? '#D32F2F' : '#222' }}
-              title="В избранное"
-            >
-              {isFav ? '♥' : '♡'}
-            </button>
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

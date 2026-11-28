@@ -4,6 +4,7 @@ import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
 import { API_URL } from '../api.js';
+import { WINTER_COLLECTIONS, FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
 const TIFFANY = {
   primary: '#5CA9A1',
   primaryHover: '#4C968E',
@@ -13,47 +14,18 @@ const TIFFANY = {
   text: '#1D3B38'
 };
 
-const FALLBACK_NEW_COLLECTION = [
-  {
-    _id: 'new-eclat-ring',
-    title: 'Кольцо Éclat Solitaire',
-    category: 'rings',
-    metal: 'Белое золото 585',
-    price: 148000,
-    description: 'Лаконичная шинка и бриллиант чистой огранки из новой сезонной коллекции Éclat.',
-    images: ['https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=900&q=80'],
-    isNew: true
-  },
-  {
-    _id: 'new-courbet-earrings',
-    title: 'Серьги Lumière Drop',
-    category: 'earrings',
-    metal: 'Желтое золото 585',
-    price: 112000,
-    description: 'Воздушные подвесные серьги с мягким зеркальным блеском для дневных и вечерних образов.',
-    images: ['https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=900&q=80'],
-    isNew: true
-  },
-  {
-    _id: 'new-aura-necklace',
-    title: 'Колье Aura Fine',
-    category: 'necklaces',
-    metal: 'Розовое золото 585',
-    price: 96000,
-    description: 'Тонкая цепочка с изящной подвеской — акцентный минимализм новой коллекции.',
-    images: ['https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80'],
-    isNew: true
-  },
-  {
-    _id: 'new-vows-bracelet',
-    title: 'Браслет Tender Line',
-    category: 'bracelets',
-    metal: 'Белое золото 585',
-    price: 129000,
-    description: 'Гибкий браслет с плавной посадкой на запястье и деликатной отделкой.',
-    images: ['https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=900&q=80'],
-    isNew: true
-  }
+const ZOOM_SCALE = 1.3;
+
+
+
+
+
+const CATEGORIES = [
+  { id: 'all', label: 'Все изделия' },
+  { id: 'rings', label: 'Кольца' },
+  { id: 'earrings', label: 'Серьги' },
+  { id: 'necklaces', label: 'Колье и подвески' },
+  { id: 'bracelets', label: 'Браслеты' }
 ];
 
 function isNewCollectionItem(item) {
@@ -61,6 +33,7 @@ function isNewCollectionItem(item) {
     item?.isNew ||
     item?.newCollection ||
     item?.collection === 'new' ||
+    item?.collectionSlug ||
     item?.tags?.includes?.('new')
   );
 }
@@ -68,8 +41,10 @@ function isNewCollectionItem(item) {
 export default function NewCollection() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedCollection, setSelectedCollection] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedSizes, setSelectedSizes] = useState({});
+  const [poppingFavId, setPoppingFavId] = useState(null);
 
   const navigate = useNavigate();
   const { addItem } = useCart();
@@ -89,7 +64,7 @@ export default function NewCollection() {
 
         const fromApi = list.filter(isNewCollectionItem);
         if (active) {
-          setProducts(fromApi.length > 0 ? fromApi : FALLBACK_NEW_COLLECTION);
+          setProducts(fromApi.length > 0 ? [...fromApi, ...FALLBACK_NEW_COLLECTION] : FALLBACK_NEW_COLLECTION);
         }
       } catch (error) {
         console.error('Ошибка загрузки новой коллекции:', error);
@@ -107,20 +82,59 @@ export default function NewCollection() {
     return () => { active = false; };
   }, []);
 
-  const categories = [
-    { id: 'all', label: 'Вся коллекция' },
-    { id: 'rings', label: 'Кольца' },
-    { id: 'earrings', label: 'Серьги' },
-    { id: 'necklaces', label: 'Колье и подвески' },
-    { id: 'bracelets', label: 'Браслеты' }
-  ];
-
-  const filteredProducts = selectedCategory === 'all'
-    ? products
-    : products.filter(item => item.category === selectedCategory);
+  const filteredProducts = products.filter(item => {
+    const matchesCollection =
+      selectedCollection === 'all' ||
+      (item.collectionSlug || '').toLowerCase() === selectedCollection.toLowerCase();
+    const matchesCategory =
+      selectedCategory === 'all' ||
+      (item.category || '').toLowerCase() === selectedCategory.toLowerCase();
+    return matchesCollection && matchesCategory;
+  });
 
   const handleSizeSelect = (productId, size) => {
     setSelectedSizes(prev => ({ ...prev, [productId]: size }));
+  };
+
+  const handleMouseMove = (e) => {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const normX = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
+    const normY = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
+
+    const maxShiftX = (rect.width * (ZOOM_SCALE - 1)) / 2;
+    const maxShiftY = (rect.height * (ZOOM_SCALE - 1)) / 2;
+
+    const translateX = -normX * 2 * maxShiftX;
+    const translateY = -normY * 2 * maxShiftY;
+
+    el.style.setProperty('--zoom-x', `${translateX.toFixed(1)}px`);
+    el.style.setProperty('--zoom-y', `${translateY.toFixed(1)}px`);
+  };
+
+  const handleMouseLeave = (e) => {
+    const el = e.currentTarget;
+    el.style.setProperty('--zoom-x', '0px');
+    el.style.setProperty('--zoom-y', '0px');
+  };
+
+  const handleToggleFavorite = (e, productId) => {
+    e.stopPropagation();
+    const willBeFavorite = !isFavorite(productId);
+    toggleFavorite(productId);
+
+    if (willBeFavorite) {
+      setPoppingFavId(productId);
+      window.setTimeout(() => {
+        setPoppingFavId(prev => (prev === productId ? null : prev));
+      }, 380);
+    }
+  };
+
+  const openProduct = (product) => {
+    navigate(`/catalog/${product._id}`, { state: { product } });
   };
 
   return (
@@ -128,85 +142,60 @@ export default function NewCollection() {
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
 
         {/* Шапка страницы */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '20px', marginBottom: '30px' }}>
+        <div className="catalog-header">
           <div>
-            <span style={{ fontSize: '11px', color: '#777', textTransform: 'uppercase', letterSpacing: '2px' }}>
-              Главная / Новая коллекция
-            </span>
-            <h2 style={{ fontSize: '32px', fontWeight: 300, textTransform: 'uppercase', letterSpacing: '2px', marginTop: '10px', marginBottom: '10px' }}>
-              Новая коллекция
-            </h2>
-            <p style={{ color: '#888', fontSize: '14px', margin: 0 }}>
-              Сезонные новинки из благородных металлов и драгоценных камней
+            <span className="catalog-eyebrow">Главная / Новогодние коллекции</span>
+            <h1 className="catalog-title">Новогодние коллекции</h1>
+            <p className="catalog-subtitle">
+              Winter Solstice, Midnight Frost, Gilded Eve и Crystal Bell — праздничные выпуски ювелирного дома
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
               onClick={() => navigate('/catalog')}
-              style={{
-                padding: '11px 20px',
-                background: TIFFANY.softBg,
-                color: TIFFANY.dark,
-                border: `1px solid ${TIFFANY.softBorder}`,
-                borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
-                cursor: 'pointer',
-                transition: 'all 0.25s ease'
-              }}
+              className="catalog-filter-btn"
             >
               Весь каталог
             </button>
             <button
               type="button"
               onClick={() => navigate('/configurator')}
-              onMouseOver={e => { e.currentTarget.style.background = TIFFANY.primaryHover; }}
-              onMouseOut={e => { e.currentTarget.style.background = TIFFANY.primary; }}
-              style={{
-                padding: '11px 20px',
-                background: TIFFANY.primary,
-                color: '#FFFFFF',
-                border: `1px solid ${TIFFANY.primary}`,
-                borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 'bold',
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
-                cursor: 'pointer',
-                transition: 'all 0.25s ease'
-              }}
+              className="catalog-minimal-btn"
             >
-              Создать свой дизайн
+              Создать свой дизайн →
             </button>
           </div>
         </div>
 
-        {/* Фильтры по категориям внутри новой коллекции */}
-        <div style={{ display: 'flex', gap: '12px', marginBottom: '40px', flexWrap: 'wrap' }}>
-          {categories.map(cat => {
+        {/* Выбор новогодней коллекции */}
+        <div className="catalog-filters">
+          {WINTER_COLLECTIONS.map(col => {
+            const isActive = selectedCollection === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                onClick={() => setSelectedCollection(col.id)}
+                className={`catalog-filter-btn ${isActive ? 'is-active' : ''}`}
+              >
+                {col.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Фильтры по категориям внутри выбранной коллекции */}
+        <div className="catalog-filters" style={{ marginTop: '-16px' }}>
+          {CATEGORIES.map(cat => {
             const isActive = selectedCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                style={{
-                  padding: '10px 20px',
-                  background: isActive ? TIFFANY.primary : TIFFANY.softBg,
-                  color: isActive ? '#FFFFFF' : TIFFANY.dark,
-                  border: `1px solid ${isActive ? TIFFANY.primary : TIFFANY.softBorder}`,
-                  borderRadius: '6px',
-                  fontSize: '12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1px',
-                  cursor: 'pointer',
-                  fontWeight: isActive ? 600 : 500,
-                  transition: 'all 0.25s ease'
-                }}
+                className={`catalog-filter-btn ${isActive ? 'is-active' : ''}`}
               >
                 {cat.label}
               </button>
@@ -215,10 +204,12 @@ export default function NewCollection() {
         </div>
 
         {loading ? (
-          <p style={{ color: '#666', textAlign: 'center', marginTop: '60px' }}>Загрузка новой коллекции...</p>
+          <p style={{ color: 'var(--muted)', textAlign: 'center', marginTop: '60px' }}>
+            Загрузка новогодних коллекций...
+          </p>
         ) : filteredProducts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#777' }}>
-            <p>В этой категории новой коллекции пока нет украшений.</p>
+          <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--muted)' }}>
+            <p>Для выбранной комбинации коллекции и категории пока нет украшений.</p>
           </div>
         ) : (
           <div className="catalog-grid">
@@ -227,97 +218,91 @@ export default function NewCollection() {
               const primaryImage = product.images?.[0] || '';
               const secondaryImage = product.images?.[1] || '';
               const isFav = isFavorite(product._id);
+              const collectionLabel = product.collectionName || 'Новогодняя коллекция';
 
               return (
-                <div
-                  key={product._id}
-                  className="catalog-card"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    transition: 'transform 0.3s ease'
-                  }}
-                  onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-4px)'; }}
-                  onMouseOut={e => { e.currentTarget.style.transform = 'translateY(0)'; }}
-                >
+                <article key={product._id} className="catalog-card">
                   <div
                     className="catalog-product-media"
-                    onClick={() => navigate(`/catalog/${product._id}`)}
-                    style={{ height: '220px', background: product.imageBg || '#1a1a1a', position: 'relative', overflow: 'hidden', cursor: 'pointer' }}
+                    onClick={() => openProduct(product)}
+                    onMouseMove={handleMouseMove}
+                    onMouseLeave={handleMouseLeave}
                   >
                     {primaryImage ? (
                       <>
-                        <img src={primaryImage} alt={product.title} loading="lazy" className="catalog-product-image catalog-product-image-primary" />
+                        <img
+                          src={primaryImage}
+                          alt={product.title}
+                          loading="lazy"
+                          className="catalog-product-image catalog-product-image-primary"
+                        />
                         {secondaryImage && (
-                          <img src={secondaryImage} alt={`${product.title} — другой ракурс`} loading="lazy" className="catalog-product-image catalog-product-image-secondary" />
+                          <img
+                            src={secondaryImage}
+                            alt={`${product.title} — другой ракурс`}
+                            loading="lazy"
+                            className="catalog-product-image catalog-product-image-secondary"
+                          />
                         )}
                       </>
                     ) : (
                       <div className="catalog-media-placeholder">
                         <span>ADAMAS</span>
-                        <small>Новинка коллекции</small>
+                        <small>{collectionLabel}</small>
                       </div>
                     )}
 
-                    <span style={{ position: 'absolute', top: '15px', left: '15px', background: TIFFANY.primary, color: '#FFFFFF', fontSize: '10px', fontWeight: 'bold', padding: '4px 8px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                      New
-                    </span>
-
                     <button
                       type="button"
-                      onClick={e => { e.stopPropagation(); toggleFavorite(product._id); }}
-                      style={{ position: 'absolute', top: '15px', right: '15px', background: 'rgba(0,0,0,0.4)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', justifyContent: 'center', alignItems: 'center', cursor: 'pointer', color: isFav ? '#ff4444' : '#fff', fontSize: '16px', backdropFilter: 'blur(4px)', transition: '0.2s' }}
-                      title="В избранное"
+                      onClick={e => handleToggleFavorite(e, product._id)}
+                      className={`catalog-fav-btn ${isFav ? 'is-active' : ''} ${poppingFavId === product._id ? 'is-popping' : ''}`}
+                      title={isFav ? 'Убрать из списка желаний' : 'Сохранить'}
+                      aria-label={isFav ? 'Убрать из списка желаний' : 'Сохранить'}
+                      aria-pressed={isFav}
                     >
-                      {isFav ? '♥' : '♡'}
+                      <svg
+                        width="19"
+                        height="19"
+                        viewBox="0 0 24 24"
+                        fill={isFav ? 'currentColor' : 'none'}
+                        stroke="currentColor"
+                        strokeWidth="1.35"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 20.5C12 20.5 3.5 15.1 3.5 8.8C3.5 5.9 5.7 3.8 8.4 3.8C10.1 3.8 11.4 4.6 12 5.8C12.6 4.6 13.9 3.8 15.6 3.8C18.3 3.8 20.5 5.9 20.5 8.8C20.5 15.1 12 20.5 12 20.5Z" />
+                      </svg>
                     </button>
                   </div>
 
-                  <div style={{ padding: '25px', display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between' }}>
+                  <div className="catalog-card__body">
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                        <span style={{ fontSize: '10px', color: TIFFANY.dark, textTransform: 'uppercase', letterSpacing: '1.5px', fontWeight: 600 }}>
-                          {product.metal}
-                        </span>
+                      <div className="catalog-card__meta">
+                        {[collectionLabel, product.metal].filter(Boolean).join(' · ')}
                       </div>
 
-                      <h3
-                        onClick={() => navigate(`/catalog/${product._id}`)}
-                        style={{ fontSize: '18px', fontWeight: 400, marginBottom: '10px', color: 'var(--ink)', cursor: 'pointer', transition: 'color 0.2s' }}
-                        onMouseOver={e => { e.target.style.color = TIFFANY.dark; }}
-                        onMouseOut={e => { e.target.style.color = 'var(--ink)'; }}
+                      <h2
+                        className="catalog-card__title"
+                        onClick={() => openProduct(product)}
                       >
                         {product.title}
-                      </h3>
+                      </h2>
 
-                      <p style={{ color: 'var(--muted)', fontSize: '12px', lineHeight: '1.7', marginBottom: '20px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      <p className="catalog-card__desc">
                         {product.description}
                       </p>
                     </div>
 
                     <div>
                       <div className="catalog-size-picker">
-                        <div style={{ fontSize: '10px', color: '#777', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Размер:</div>
-                        <div style={{ display: 'flex', gap: '6px' }}>
+                        <span className="catalog-size-label">Размер</span>
+                        <div className="catalog-size-list">
                           {['16', '17', '18', '19'].map(size => (
                             <button
                               key={size}
                               type="button"
                               onClick={() => handleSizeSelect(product._id, size)}
-                              style={{
-                                width: '30px',
-                                height: '30px',
-                                background: activeSize === size ? TIFFANY.primary : 'transparent',
-                                color: activeSize === size ? '#FFFFFF' : 'var(--muted)',
-                                border: `1px solid ${activeSize === size ? TIFFANY.primary : 'var(--line)'}`,
-                                borderRadius: '50%',
-                                fontSize: '11px',
-                                cursor: 'pointer',
-                                transition: '0.2s'
-                              }}
+                              className={`catalog-size-btn ${activeSize === size ? 'is-selected' : ''}`}
                             >
                               {size}
                             </button>
@@ -327,9 +312,9 @@ export default function NewCollection() {
 
                       <div className="catalog-price-row">
                         <div>
-                          <span style={{ fontSize: '9px', color: 'var(--muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '.12em' }}>Цена</span>
-                          <span style={{ fontSize: '17px', fontWeight: 500, color: 'var(--ink)' }}>
-                            {Number(product.price || 0).toLocaleString('ru-RU')} ₽
+                          <span className="catalog-price-caption">Цена</span>
+                          <span className="catalog-price-value">
+                            {(Number(product.price) || 0).toLocaleString('ru-RU')} ₽
                           </span>
                         </div>
                         <button
@@ -342,21 +327,11 @@ export default function NewCollection() {
                       </div>
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
-         </div>
+          </div>
         )}
-
-        <style>{`
-          .catalog-card .catalog-product-image {
-            transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: transform;
-          }
-          .catalog-card:hover .catalog-product-image-primary {
-            transform: scale(1.1);
-          }
-        `}</style>
       </div>
     </div>
   );

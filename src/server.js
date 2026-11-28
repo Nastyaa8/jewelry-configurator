@@ -204,20 +204,34 @@ app.post('/api/orders/:id/pay', async (req, res) => {
   const validCard = digits.length === 16 && luhnCheck(digits);
   const validExpiry = expiryDate && expiryDate > new Date(now.getFullYear(), now.getMonth(), 1);
   const validCvv = typeof cvv === 'string' && /^\d{3,4}$/.test(cvv);
+
   if (!mongoose.isValidObjectId(req.params.id) || !validCard || !validExpiry || !validCvv) {
     return res.status(400).json({ success: false, message: 'Проверьте номер карты, срок действия и CVV' });
   }
+
   try {
-    if (mongoose.connection.readyState !== 1) return res.status(503).json({ success: false, message: 'Сервис оплаты временно недоступен' });
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ success: false, message: 'Сервис оплаты временно недоступен' });
+    }
+
     const order = await Order.findById(req.params.id);
-    if (!order) return res.status(404).json({ success: false, message: 'Заказ не найден' });
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Заказ не найден' });
+    }
+
     const [scheme, token] = (req.headers.authorization || '').split(' ');
     if (order.userId) {
-      if (scheme !== 'Bearer' || !token || !JWT_SECRET) return res.status(401).json({ success: false, message: 'Войдите в аккаунт для оплаты этого заказа' });
+      if (scheme !== 'Bearer' || !token || !JWT_SECRET) {
+        return res.status(401).json({ success: false, message: 'Войдите в аккаунт для оплаты этого заказа' });
+      }
       const payload = jwt.verify(token, JWT_SECRET);
-      if (String(order.userId) !== String(payload.id) && payload.role !== 'admin') return res.status(403).json({ success: false, message: 'Нет доступа к заказу' });
+      if (String(order.userId) !== String(payload.id) && payload.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Нет доступа к заказу' });
+      }
       const activeUser = await User.findById(payload.id).select('isBlocked email').lean();
-      if (!activeUser || activeUser.isBlocked) return res.status(401).json({ success: false, message: 'Аккаунт недоступен' });
+      if (!activeUser || activeUser.isBlocked) {
+        return res.status(401).json({ success: false, message: 'Аккаунт недоступен' });
+      }
       if (String(order.userId) === String(payload.id) && order.customerEmail.toLowerCase() !== activeUser.email?.toLowerCase()) {
         return res.status(403).json({ success: false, message: 'Email заказа не совпадает с аккаунтом' });
       }
@@ -229,13 +243,32 @@ app.post('/api/orders/:id/pay', async (req, res) => {
         return res.status(403).json({ success: false, message: 'Email гостя не совпадает с email заказа' });
       }
     }
-    if (order.paymentStatus === 'paid') return res.json({ success: true, data: order, payment: { status: 'paid', reference: order.paymentReference } });
+
+    if (order.paymentStatus === 'paid') {
+      if (!order.receiptEmailSentAt && order.customerEmail) {
+        try {
+          const receipt = await sendOrderReceipt(order);
+          if (receipt.sent) {
+            order.receiptEmailSentAt = new Date();
+            await order.save();
+          }
+        } catch (emailError) {
+          console.error('Receipt email retry failed:', emailError);
+        }
+      }
+      return res.json({ success: true, data: order, payment: { status: 'paid', reference: order.paymentReference } });
+    }
+
     // Демонстрационная оплата: данные карты не сохраняются и никуда не отправляются.
-    if (!order.customerEmail) return res.status(400).json({ success: false, message: 'У заказа отсутствует email для чека' });
+    if (!order.customerEmail) {
+      return res.status(400).json({ success: false, message: 'У заказа отсутствует email для чека' });
+    }
+
     order.paymentStatus = 'paid';
     order.paymentReference = `DEMO-${Date.now()}`;
     order.status = 'Собирается на складе';
     await order.save();
+
     try {
       const receipt = await sendOrderReceipt(order);
       if (receipt.sent) {
@@ -245,13 +278,13 @@ app.post('/api/orders/:id/pay', async (req, res) => {
     } catch (emailError) {
       console.error('Receipt email failed:', emailError);
     }
+
     return res.json({ success: true, data: order, payment: { status: 'paid', reference: order.paymentReference } });
   } catch (error) {
     console.error('Demo payment failed:', error);
     return res.status(500).json({ success: false, message: 'Не удалось обработать демонстрационный платёж' });
   }
 });
-
 // ... после подключения других роутов (например, app.use('/api/pricing', pricingRoutes));
 app.use('/api/products', productRoutes); // <-- Регистрируем роутер каталога
 
