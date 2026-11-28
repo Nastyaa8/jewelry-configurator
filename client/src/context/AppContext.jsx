@@ -3,65 +3,100 @@ import axios from 'axios';
 import { useCart } from './CartContext.jsx';
 import { useFavorites } from './FavoritesContext.jsx';
 import { API_URL } from '../api.js';
+
 const AppContext = createContext(null);
 
 function getStoredUser() {
+  const token = localStorage.getItem('token');
+  let parsedUser = null;
+  try {
+    parsedUser = JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    parsedUser = null;
+  }
+
   return {
-    token: localStorage.getItem('token'),
-    role: localStorage.getItem('role'),
-    email: localStorage.getItem('email'),
+    token: token && token !== 'null' && token !== 'undefined' ? token : null,
+    role: localStorage.getItem('role') || parsedUser?.role || null,
+    email: localStorage.getItem('email') || parsedUser?.email || null,
   };
 }
 
 export function AppProvider({ children }) {
   const cart = useCart();
   const favorites = useFavorites();
-  const { replaceFavorites, setSessionToken } = favorites;
+  const { setSessionToken } = favorites;
   const [user, setUser] = useState(getStoredUser);
 
   useEffect(() => {
-    if (!user.token) return;
+    if (!user.token) return undefined;
     let active = true;
-    let retryTimer;
-    axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${user.token}` } })
-      .then(({ data }) => {
-        if (!active || !data.success) return;
-        setUser(current => ({ ...current, role: data.data.role, email: data.data.email }));
-        replaceFavorites(data.data.wishlist);
-        setSessionToken(user.token, data.data.wishlist);
-        localStorage.setItem('role', data.data.role);
-        localStorage.setItem('email', data.data.email);
+
+    axios
+      .get(`${API_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${user.token}` },
       })
-      .catch(() => {
+      .then(({ data }) => {
+        if (!active || !data?.success) return;
+        const nextRole = data.data.role || 'user';
+        const nextEmail = data.data.email || '';
+
+        setUser(current => ({ ...current, role: nextRole, email: nextEmail }));
+        localStorage.setItem('role', nextRole);
+        localStorage.setItem('email', nextEmail);
+        localStorage.setItem('user', JSON.stringify({ email: nextEmail, role: nextRole }));
+
+        const serverWishlist = Array.isArray(data.data.wishlist) ? data.data.wishlist.map(String) : [];
+        setSessionToken(user.token, serverWishlist);
+      })
+      .catch((err) => {
         if (!active) return;
-        retryTimer = setTimeout(() => {
-          if (!active) return;
+        if (err.response?.status === 401) {
           localStorage.removeItem('token');
           localStorage.removeItem('role');
           localStorage.removeItem('email');
+          localStorage.removeItem('user');
           setUser({ token: null, role: null, email: null });
-        }, 1000);
+          setSessionToken(null, []);
+        }
       });
-    return () => { active = false; clearTimeout(retryTimer); };
-  }, [user.token, replaceFavorites, setSessionToken]);
 
-  const setSession = useCallback((session) => {
-    const nextUser = {
-      token: session?.token || null,
-      role: session?.role || null,
-      email: session?.email || null,
+    return () => {
+      active = false;
     };
-    for (const key of ['token', 'role', 'email']) {
-      if (nextUser[key]) localStorage.setItem(key, nextUser[key]);
-      else localStorage.removeItem(key);
-    }
-    setUser(nextUser);
-    setSessionToken(nextUser.token, session?.wishlist);
-    if (session && Array.isArray(session.wishlist)) replaceFavorites(session.wishlist);
-  }, [replaceFavorites, setSessionToken]);
+  }, [user.token, setSessionToken]);
+
+  const setSession = useCallback(
+    (session) => {
+      const nextUser = {
+        token: session?.token || null,
+        role: session?.role || null,
+        email: session?.email || null,
+      };
+
+      for (const key of ['token', 'role', 'email']) {
+        if (nextUser[key]) localStorage.setItem(key, nextUser[key]);
+        else localStorage.removeItem(key);
+      }
+
+      if (nextUser.token && nextUser.email) {
+        localStorage.setItem('user', JSON.stringify({ email: nextUser.email, role: nextUser.role || 'user' }));
+      } else {
+        localStorage.removeItem('user');
+      }
+
+      setUser(nextUser);
+      setSessionToken(nextUser.token, Array.isArray(session?.wishlist) ? session.wishlist : undefined);
+    },
+    [setSessionToken]
+  );
+
   const logout = useCallback(() => setSession(null), [setSession]);
 
-  const value = useMemo(() => ({ ...cart, ...favorites, user, setSession, logout }), [cart, favorites, user, setSession, logout]);
+  const value = useMemo(
+    () => ({ ...cart, ...favorites, user, setSession, logout }),
+    [cart, favorites, user, setSession, logout]
+  );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -38,10 +38,11 @@ function luhnCheck(value) {
 }
 
 app.use(cors({
-  origin: process.env.CLIENT_URL || '*'
+  origin: process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  credentials: true,
 }));
 app.use(express.json());
-
+app.use(express.urlencoded({ extended: true }));
 // Подключение к MongoDB
 mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/adamas_jewelry')
   .then(() => console.log('✅ Успешное подключение к MongoDB'))
@@ -159,7 +160,11 @@ app.get('/api/orders', requireAuth, async (req, res) => {
 
 app.get('/api/orders/mine', requireAuth, async (req, res) => {
   try {
-    const orders = await Order.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
+    const userId = req.user?.id || req.user?._id || req.user?.userId;
+    if (!userId || !mongoose.isValidObjectId(userId)) {
+      return res.status(401).json({ success: false, message: 'Требуется авторизация' });
+    }
+    const orders = await Order.find({ userId }).sort({ createdAt: -1 }).lean();
     return res.json({ success: true, data: orders });
   } catch (error) {
     console.error('Customer orders lookup failed:', error);

@@ -1,278 +1,228 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCart } from '../context/CartContext.jsx';
-import { useFavorites } from '../context/FavoritesContext.jsx';
+import axios from 'axios';
 import { API_URL } from '../api.js';
+import { useFavorites } from '../context/FavoritesContext.jsx';
+import { useCart } from '../context/CartContext.jsx';
 import { FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
 
-const PRODUCTS_URL = `${API_URL}/api/products`;
-const DEFAULT_SIZES = ['16', '17', '18', '19'];
-const ZOOM_SCALE = 1.3;
-
-function mergeWithFallback(apiList = []) {
-  const map = new Map();
-  apiList.forEach(item => {
-    if (item?._id) map.set(String(item._id), item);
-  });
-  FALLBACK_NEW_COLLECTION.forEach(item => {
-    if (item?._id && !map.has(String(item._id))) {
-      map.set(String(item._id), item);
-    }
-  });
-  return Array.from(map.values());
+function HeartIcon({ filled }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path d="M12 20.4l-1.45-1.32C5.4 14.36 2 11.28 2 7.5 2 4.42 4.42 2 7.5 2c1.74 0 3.41.81 4.5 2.09C13.09 2.81 14.76 2 16.5 2 19.58 2 22 4.42 22 7.5c0 3.78-3.4 6.86-8.55 11.54L12 20.4z" />
+    </svg>
+  );
 }
 
 export default function Favorites() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedSizes, setSelectedSizes] = useState({});
-  const [addedId, setAddedId] = useState(null);
+  const navigate = useNavigate();
   const { favoriteIds, toggleFavorite } = useFavorites();
   const { addItem } = useCart();
-  const navigate = useNavigate();
+
+  const [allProducts, setAllProducts] = useState(FALLBACK_NEW_COLLECTION);
+  const [loading, setLoading] = useState(true);
+  const [poppingId, setPoppingId] = useState(null);
+  const [addedId, setAddedId] = useState(null);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
+    let isMounted = true;
 
-    axios.get(PRODUCTS_URL)
-      .then(({ data }) => {
-        if (!active) return;
-        const list = Array.isArray(data?.data)
-          ? data.data
-          : Array.isArray(data)
-            ? data
-            : [];
-        setProducts(mergeWithFallback(list));
-      })
-      .catch(err => {
-        console.error('Ошибка загрузки избранного:', err);
-        if (active) {
-          setProducts(FALLBACK_NEW_COLLECTION);
+    async function loadProducts() {
+      try {
+        const res = await axios.get(`${API_URL}/api/products`);
+        if (!isMounted) return;
+        const apiProducts = Array.isArray(res.data?.data) ? res.data.data : [];
+        if (apiProducts.length > 0) {
+          const mergedMap = new Map();
+          FALLBACK_NEW_COLLECTION.forEach(item => mergedMap.set(String(item._id), item));
+          apiProducts.forEach(item => mergedMap.set(String(item._id), item));
+          setAllProducts(Array.from(mergedMap.values()));
         }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+      } catch {
+        // Оставляем локальный список при недоступности API
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
 
+    loadProducts();
     return () => {
-      active = false;
+      isMounted = false;
     };
   }, []);
 
-  const favorites = products.filter(product =>
-    favoriteIds.some(favId => String(favId) === String(product._id))
-  );
+  const wishlistProducts = useMemo(() => {
+    const idSet = new Set(favoriteIds.map(String));
+    return allProducts.filter(product => idSet.has(String(product._id)));
+  }, [allProducts, favoriteIds]);
 
-  const handleSizeSelect = (productId, size) => {
-    setSelectedSizes(prev => ({ ...prev, [productId]: size }));
-  };
-
-  const handleMouseMove = (e) => {
-    const el = e.currentTarget;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const normX = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
-    const normY = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
-
-    const maxShiftX = (rect.width * (ZOOM_SCALE - 1)) / 2;
-    const maxShiftY = (rect.height * (ZOOM_SCALE - 1)) / 2;
-
-    const translateX = -normX * 2 * maxShiftX;
-    const translateY = -normY * 2 * maxShiftY;
-
-    el.style.setProperty('--zoom-x', `${translateX.toFixed(1)}px`);
-    el.style.setProperty('--zoom-y', `${translateY.toFixed(1)}px`);
-  };
-
-  const handleMouseLeave = (e) => {
-    const el = e.currentTarget;
-    el.style.setProperty('--zoom-x', '0px');
-    el.style.setProperty('--zoom-y', '0px');
-  };
-
-  const handleAddToCart = (product, size) => {
-    addItem(product, { size });
-    setAddedId(product._id);
+  const handleToggleFavorite = (e, id) => {
+    e.stopPropagation();
+    const strId = String(id);
+    setPoppingId(strId);
+    toggleFavorite(strId);
     window.setTimeout(() => {
-      setAddedId(prev => (prev === product._id ? null : prev));
-    }, 1200);
+      setPoppingId(prev => (prev === strId ? null : prev));
+    }, 380);
   };
 
-  const openProduct = (product) => {
-    navigate(`/catalog/${product._id}`, { state: { product } });
+  const handleMoveToCart = (product) => {
+    const strId = String(product._id);
+    const defaultSize =
+      Array.isArray(product.sizes) && product.sizes.length > 0
+        ? String(product.sizes[0])
+        : '17';
+
+    addItem(product, { size: defaultSize });
+    setAddedId(strId);
+    window.setTimeout(() => {
+      setAddedId(prev => (prev === strId ? null : prev));
+    }, 800);
+  };
+
+  const handleMoveAllToCart = () => {
+    wishlistProducts.forEach(product => handleMoveToCart(product));
   };
 
   return (
-    <main className="catalog-page">
-      <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-        <div className="catalog-header">
-          <div>
-            <span className="catalog-eyebrow">Главная / Избранное</span>
-            <h1 className="catalog-title">Избранное</h1>
-            <p className="catalog-subtitle">
-              {favorites.length > 0
-                ? `Сохранено украшений: ${favorites.length}`
-                : 'Ваша личная подборка понравившихся изделий'}
-            </p>
-          </div>
+    <main className="wishlist-page">
+      <button
+        type="button"
+        onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/catalog'))}
+        className="wishlist-back-btn"
+      >
+        ← Назад
+      </button>
 
-          {favorites.length > 0 && (
+      <header className="wishlist-hero">
+        <div>
+          <span className="wishlist-eyebrow">Избранное · Adamas Privé</span>
+          <h1 className="wishlist-title">Список желаний</h1>
+          <p className="wishlist-subtitle">
+            Ваша персональная ювелирная подборка. При добавлении украшения в корзину оно автоматически перемещается из избранного.
+          </p>
+        </div>
+
+        <div className="wishlist-hero-actions">
+          <span className="wishlist-count-badge">
+            Изделий: {wishlistProducts.length}
+          </span>
+          {wishlistProducts.length > 1 && (
             <button
               type="button"
-              onClick={() => navigate('/catalog')}
-              className="catalog-minimal-btn"
+              onClick={handleMoveAllToCart}
+              className="wishlist-add-all-btn"
             >
-              Продолжить выбор →
+              Перенести всё в корзину
             </button>
           )}
         </div>
+      </header>
 
-        {loading ? (
-          <p style={{ color: 'var(--muted)', textAlign: 'center', marginTop: '60px' }}>
-            Загрузка избранного…
+      {loading && wishlistProducts.length === 0 ? (
+        <p style={{ color: 'var(--muted)', fontSize: '13px' }}>Загружаем сохранённые украшения…</p>
+      ) : wishlistProducts.length === 0 ? (
+        <section className="wishlist-empty">
+          <span className="wishlist-eyebrow">Ваша подборка пуста</span>
+          <h2>Сохраняйте украшения, которые вдохновляют</h2>
+          <p>
+            Нажмите на символ сердца в каталоге или на странице изделия, чтобы добавить его в личный список желаний.
           </p>
-        ) : favorites.length === 0 ? (
-          <section className="favorites-empty">
-            <p className="favorites-empty__text">В избранном пока нет украшений.</p>
-            <button
-              type="button"
-              onClick={() => navigate('/catalog')}
-              className="catalog-minimal-btn"
-            >
-              Перейти в каталог →
-            </button>
-          </section>
-        ) : (
-          <div className="catalog-grid">
-            {favorites.map(product => {
-              const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
-                ? product.sizes.map(String)
-                : DEFAULT_SIZES;
-              const activeSize = selectedSizes[product._id] || sizes[0];
-              const primaryImage = product.images?.[0] || '';
-              const secondaryImage = product.images?.[1] || '';
-              const formattedPrice = (Number(product.price) || 0).toLocaleString('ru-RU');
-              const isAdded = addedId === product._id;
+          <button
+            type="button"
+            onClick={() => navigate('/catalog')}
+            className="catalog-minimal-btn"
+          >
+            Перейти в каталог →
+          </button>
+        </section>
+      ) : (
+        <section className="catalog-grid">
+          {wishlistProducts.map(product => {
+            const strId = String(product._id);
+            const primaryImage = product.images?.[0];
+            const isPopping = poppingId === strId;
+            const isAdded = addedId === strId;
 
-              return (
-                <article key={product._id} className="catalog-card">
-                  <div
-                    className="catalog-product-media"
-                    onClick={() => openProduct(product)}
-                    onMouseMove={handleMouseMove}
-                    onMouseLeave={handleMouseLeave}
+            return (
+              <article key={strId} className="catalog-card">
+                <div
+                  className="catalog-product-media"
+                  onClick={() => navigate(`/catalog/${strId}`, { state: { product } })}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleFavorite(e, strId)}
+                    className={`catalog-fav-btn is-active ${isPopping ? 'is-popping' : ''}`}
+                    title="Убрать из избранного"
+                    aria-label="Убрать из избранного"
                   >
-                    {primaryImage ? (
-                      <>
-                        <img
-                          src={primaryImage}
-                          alt={product.title}
-                          loading="lazy"
-                          className="catalog-product-image catalog-product-image-primary"
-                        />
-                        {secondaryImage && (
-                          <img
-                            src={secondaryImage}
-                            alt={`${product.title} — другой ракурс`}
-                            loading="lazy"
-                            className="catalog-product-image catalog-product-image-secondary"
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <div className="catalog-media-placeholder">
-                        <span>ADAMAS</span>
-                        <small>Фото скоро появится</small>
-                      </div>
+                    <HeartIcon filled />
+                  </button>
+
+                  {primaryImage ? (
+                    <img
+                      src={primaryImage}
+                      alt={product.title}
+                      className="catalog-product-image catalog-product-image-primary"
+                    />
+                  ) : (
+                    <div
+                      className="catalog-media-placeholder"
+                      style={{ background: product.imageBg || undefined }}
+                    >
+                      <span>ADAMAS</span>
+                      <small>{[product.metal, product.gem].filter(Boolean).join(' · ')}</small>
+                    </div>
+                  )}
+                </div>
+
+                <div className="catalog-card__body">
+                  <div>
+                    <div className="catalog-card__meta">
+                      {[product.metal, product.gem].filter(Boolean).join(' · ') || 'Ювелирное изделие'}
+                    </div>
+                    <h2
+                      className="catalog-card__title"
+                      onClick={() => navigate(`/catalog/${strId}`, { state: { product } })}
+                    >
+                      {product.title}
+                    </h2>
+                    {product.description && (
+                      <p className="catalog-card__desc">{product.description}</p>
                     )}
+                  </div>
+
+                  <div className="catalog-price-row">
+                    <div>
+                      <span className="catalog-price-caption">Стоимость</span>
+                      <span className="catalog-price-value">
+                        {(Number(product.price) || 0).toLocaleString('ru-RU')} ₽
+                      </span>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleFavorite(product._id);
-                      }}
-                      className="catalog-fav-btn is-active"
-                      title="Убрать из списка желаний"
-                      aria-label="Убрать из списка желаний"
-                      aria-pressed="true"
+                      onClick={() => handleMoveToCart(product)}
+                      className={`catalog-add-button ${isAdded ? 'is-added' : ''}`}
                     >
-                      <svg
-                        width="19"
-                        height="19"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        stroke="currentColor"
-                        strokeWidth="1.35"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M12 20.5C12 20.5 3.5 15.1 3.5 8.8C3.5 5.9 5.7 3.8 8.4 3.8C10.1 3.8 11.4 4.6 12 5.8C12.6 4.6 13.9 3.8 15.6 3.8C18.3 3.8 20.5 5.9 20.5 8.8C20.5 15.1 12 20.5 12 20.5Z" />
-                      </svg>
+                      {isAdded ? 'Добавлено ✓' : 'В корзину'}
                     </button>
                   </div>
-
-                  <div className="catalog-card__body">
-                    <div>
-                      <div className="catalog-card__meta">
-                        {[product.metal, product.gem || product.stone].filter(Boolean).join(' · ')}
-                      </div>
-
-                      <h2
-                        className="catalog-card__title"
-                        onClick={() => openProduct(product)}
-                      >
-                        {product.title}
-                      </h2>
-
-                      <p className="catalog-card__desc">
-                        {product.description}
-                      </p>
-                    </div>
-
-                    <div>
-                      <div className="catalog-size-picker">
-                        <span className="catalog-size-label">Размер</span>
-                        <div className="catalog-size-list">
-                          {sizes.map(size => (
-                            <button
-                              key={size}
-                              type="button"
-                              onClick={() => handleSizeSelect(product._id, size)}
-                              className={`catalog-size-btn ${activeSize === size ? 'is-selected' : ''}`}
-                            >
-                              {size}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="catalog-price-row">
-                        <div>
-                          <span className="catalog-price-caption">Цена</span>
-                          <span className="catalog-price-value">{formattedPrice} ₽</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleAddToCart(product, activeSize)}
-                          className={`catalog-add-button ${isAdded ? 'is-added' : ''}`}
-                        >
-                          {isAdded ? 'Добавлено ✓' : 'В корзину'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </main>
   );
 }

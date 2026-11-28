@@ -248,3 +248,4 @@ router.patch('/products/:id', async (req, res) => {
 });
 
 export default router;
+

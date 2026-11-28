@@ -30,7 +30,7 @@ export function CartProvider({ children }) {
     const productId = product?._id || product?.id;
     const price = Number(product?.price);
     if (!productId || !Number.isFinite(price) || price < 0) return;
-    
+
     const isCustom = Boolean(product.isCustom || productId === 'custom-ring');
     const metalCode = options.metalCode || options.metal || '';
     const gemCode = options.gemCode || options.gem || '';
@@ -57,6 +57,11 @@ export function CartProvider({ children }) {
         ? current.map(entry => entry.key === key ? { ...entry, quantity: entry.quantity + 1 } : entry)
         : [...current, { ...item, quantity: 1 }];
     });
+
+    window.dispatchEvent(new CustomEvent('adamas:cart-added', {
+      detail: { productId: String(productId) },
+    }));
+
     setIsOpen(true);
   }, [updateItems]);
 

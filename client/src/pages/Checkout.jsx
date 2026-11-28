@@ -1,486 +1,444 @@
-import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useApp } from '../context/AppContext.jsx';
+import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { API_URL } from '../api.js';
 
-const API = `${API_URL}/api`;
-const formatPrice = value => `${Number(value).toLocaleString('ru-RU')} ₽`;
+function formatCardNumber(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
 
-const inputStyle = {
-  width: '100%',
-  padding: '14px',
-  border: '1px solid #EAEAEA',
-  borderRadius: 0,
-  background: '#FAFAFA',
-  color: '#333',
-  fontSize: '14px',
-  outline: 'none',
-  boxSizing: 'border-box',
-};
-
-const labelStyle = {
-  display: 'block',
-  color: '#777',
-  fontSize: '11px',
-  textTransform: 'uppercase',
-  letterSpacing: '1px',
-  marginBottom: '8px',
-};
-
-function validateCard(values) {
-  const number = values.cardNumber.replace(/\D/g, '');
-  if (number.length !== 16) return 'Номер карты должен содержать 16 цифр.';
-  let sum = 0;
-  let doubleDigit = false;
-  for (let index = number.length - 1; index >= 0; index -= 1) {
-    let digit = Number(number[index]);
-    if (doubleDigit) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-    doubleDigit = !doubleDigit;
-  }
-  if (sum % 10 !== 0) return 'Проверьте номер карты.';
-  if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(values.expiry)) return 'Срок действия укажите в формате MM/YY.';
-  const [month, year] = values.expiry.split('/').map(Number);
-  if (new Date(2000 + year, month, 1) <= new Date(new Date().getFullYear(), new Date().getMonth(), 1)) {
-    return 'Срок действия карты истёк.';
-  }
-  if (!/^\d{3,4}$/.test(values.cvv)) return 'CVV должен содержать 3 или 4 цифры.';
-  return '';
+function formatExpiry(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
 
 export default function Checkout() {
-  const navigate = useNavigate();
-  const { user } = useApp();
   const { items, total, clearCart } = useCart();
+  const navigate = useNavigate();
 
-  const [email, setEmail] = useState(user?.email || '');
-  const [cardNumber, setCardNumber] = useState('');
-  const [expiry, setExpiry] = useState('');
-  const [cvv, setCvv] = useState('');
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [paid, setPaid] = useState(null);
-  const [pendingOrderId, setPendingOrderId] = useState(null);
-  const [pendingEmail, setPendingEmail] = useState('');
-  const [resumeEmail, setResumeEmail] = useState('');
-  const [lookupOrderId, setLookupOrderId] = useState('');
-  const [lookupError, setLookupError] = useState('');
-  const [lookupLoading, setLookupLoading] = useState(false);
-
-  const cardDigits = cardNumber.replace(/\D/g, '').slice(0, 16);
-  const formattedCard = cardDigits.replace(/(.{4})/g, '$1 ').trim();
-
-  const orderItems = useMemo(() => items.map(item => ({
-    productId: item.productId,
-    title: item.title,
-    metal: item.metal,
-    gem: item.gem,
-    size: item.size,
-    price: item.price,
-    quantity: item.quantity,
-  })), [items]);
-
-  useEffect(() => {
-    if (!user?.email) return;
-    setEmail(user.email);
-  }, [user?.email]);
-
-  const submit = async event => {
-    event.preventDefault();
-    setError('');
-    if (!items.length && !pendingOrderId) {
-      setError('Корзина пуста. Вернитесь в каталог и выберите украшения.');
-      return;
-    }
-    if (!user?.token && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Укажите корректный email для подтверждения заказа.');
-      return;
-    }
-    const cardError = validateCard({ cardNumber: cardDigits, expiry, cvv });
-    if (cardError) {
-      setError(cardError);
-      return;
-    }
-
-    setSubmitting(true);
+  const savedUser = useMemo(() => {
     try {
-      const headers = user?.token ? { Authorization: `Bearer ${user.token}` } : {};
-      let orderId = pendingOrderId;
-      if (!orderId || (!user?.token && pendingOrderId && pendingEmail !== email.trim().toLowerCase())) {
-        const created = await axios.post(`${API}/orders`, {
-          items: orderItems,
-          guestEmail: user?.token ? undefined : email.trim(),
-        }, { headers });
-        orderId = created.data.orderId;
-        setPendingOrderId(orderId);
-        setPendingEmail(user?.token ? '' : email.trim().toLowerCase());
-      }
-      const payment = await axios.post(`${API}/orders/${orderId}/pay`, {
-        cardNumber: cardDigits,
-        expiry,
-        cvv,
-        email: user?.token ? undefined : email.trim().toLowerCase(),
-      }, { headers });
+      return JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const [fullName, setFullName] = useState(savedUser?.name || '');
+  const [email, setEmail] = useState(savedUser?.email || '');
+  const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('Москва');
+  const [address, setAddress] = useState('');
+  const [comment, setComment] = useState('');
+
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [orderResult, setOrderResult] = useState(null);
+
+  const formattedTotal = (Number(total) || 0).toLocaleString('ru-RU');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!items.length) return;
+
+    setError('');
+    setSubmitting(true);
+
+    try {
+      const rawToken = localStorage.getItem('token');
+      const token = rawToken && rawToken !== 'null' && rawToken !== 'undefined' ? rawToken : null;
+
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = fullName.trim();
+      const cleanPhone = phone.trim();
+
+      const payload = {
+       items: items.map(item => ({
+  productId: item.productId,
+  product: item.productId,
+  _id: item.productId,
+  id: item.productId,
+  title: item.title,
+  price: Number(item.price),
+  quantity: Number(item.quantity),
+  size: item.size || '',
+  metal: item.metal || '',
+  gem: item.gem || '',
+  metalCode: item.metalCode || '',
+  gemCode: item.gemCode || '',
+  isCustom: Boolean(item.isCustom),
+  image: item.image || '',
+})),
+        total,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        guestEmail: cleanEmail,
+        customerEmail: cleanEmail,
+        customer: {
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+        },
+        shippingAddress: {
+          city: city.trim(),
+          address: address.trim(),
+          comment: comment.trim(),
+        },
+        paymentMethod: 'card',
+      };
+
+      const { data } = await axios.post(`${API_URL}/api/orders`, payload, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      const createdOrder = data?.order || data?.data || data;
+      const refCode =
+        createdOrder?.orderNumber ||
+        String(createdOrder?._id || Date.now()).slice(-6).toUpperCase();
+
+      setOrderResult({
+        reference: refCode,
+        total,
+        email: cleanEmail,
+      });
       clearCart();
-      setPaid(payment.data.data);
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Не удалось завершить заказ. Попробуйте ещё раз.');
+    } catch (err) {
+      const serverMsg = err.response?.data?.message || err.response?.data?.error;
+      setError(serverMsg || 'Не удалось оформить заказ. Проверьте поля и повторите попытку.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const lookupOrder = async (event, orderIdOverride = '') => {
-    event.preventDefault();
-    setLookupError('');
-    const orderId = orderIdOverride || lookupOrderId.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resumeEmail.trim()) || !/^[a-f\d]{24}$/i.test(orderId)) {
-      setLookupError('Введите корректный email и номер заказа.');
-      return;
-    }
-    setLookupLoading(true);
-    try {
-      const { data } = await axios.get(`${API}/orders/${orderId}`, {
-        params: { email: resumeEmail.trim().toLowerCase() },
-      });
-      setPaid(data.data);
-    } catch (requestError) {
-      setLookupError(requestError.response?.data?.message || 'Не удалось найти заказ.');
-    } finally {
-      setLookupLoading(false);
-    }
-  };
-
-  if (paid) {
+  if (orderResult) {
     return (
-      <main className="checkout-status-page">
-        <span style={{ fontSize: '11px', color: '#999', textTransform: 'uppercase', letterSpacing: '2px', marginBottom: '10px' }}>
-          Adamas · информация о заказе
-        </span>
-        <h1 style={{ fontSize: 'clamp(28px, 5vw, 40px)', fontWeight: 300, letterSpacing: '3px', margin: '0 0 20px 0', textAlign: 'center' }}>
-          {paid.paymentStatus === 'paid' ? 'Спасибо за ваш выбор' : 'Ваш заказ'}
-        </h1>
-        <p style={{ color: '#666', marginBottom: '10px', textAlign: 'center' }}>
-          {paid.paymentStatus === 'paid' ? 'Оплата прошла успешно.' : 'Заказ найден. Текущий статус:'}{' '}
-          <strong style={{ color: '#333' }}>{paid.status}</strong>.
-        </p>
-        <p style={{ color: '#999', marginBottom: '36px', textAlign: 'center', wordBreak: 'break-all' }}>
-          Номер заказа: <span style={{ color: '#333', fontWeight: 'bold' }}>{String(paid._id)}</span>
-        </p>
-
-        {!user?.token && (
-          <form onSubmit={event => lookupOrder(event, String(paid._id))} className="checkout-status-lookup">
-            <input
-              type="email"
-              value={resumeEmail}
-              onChange={event => setResumeEmail(event.target.value)}
-              placeholder="Email заказа"
-              style={{ ...inputStyle, flex: '1 1 200px', padding: '10px 12px' }}
-            />
+      <main className="checkout-page">
+        <section className="checkout-success">
+          <span className="checkout-kicker">Adamas · Заказ принят</span>
+          <h1>Благодарим за ваш заказ</h1>
+          <p style={{ color: 'var(--muted)', fontSize: '14px', lineHeight: 1.75 }}>
+            Мы бережно подготовим ваше украшение в фирменной бирюзовой шкатулке с сертификатом подлинности.
+          </p>
+          <div className="checkout-reference">
+            Номер заказа: <strong style={{ color: 'var(--ink)' }}>#{orderResult.reference}</strong> · Сумма:{' '}
+            <strong style={{ color: 'var(--ink)' }}>
+              {(Number(orderResult.total) || 0).toLocaleString('ru-RU')} ₽
+            </strong>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '18px', flexWrap: 'wrap' }}>
             <button
-              type="submit"
-              disabled={lookupLoading}
-              style={{ padding: '10px 20px', background: '#FAF8F5', border: '1px solid #D1C7B7', cursor: 'pointer', whiteSpace: 'nowrap' }}
+              type="button"
+              onClick={() => navigate('/catalog')}
+              className="catalog-minimal-btn"
             >
-              {lookupLoading ? '...' : 'Обновить статус'}
+              Вернуться в каталог →
             </button>
-          </form>
-        )}
-        {lookupError && <p style={{ color: '#D32F2F', fontSize: '12px', marginBottom: '16px' }}>{lookupError}</p>}
+          </div>
+        </section>
+      </main>
+    );
+  }
 
-        <button
-          type="button"
-          onClick={() => navigate(user?.token ? '/profile' : '/catalog')}
-          style={{ padding: '14px 30px', background: '#333', color: '#fff', border: 'none', textTransform: 'uppercase', letterSpacing: '2px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
-        >
-          {user?.token ? 'Мои заказы' : 'Продолжить покупки'}
-        </button>
+  if (!items.length) {
+    return (
+      <main className="checkout-page">
+        <section className="checkout-empty">
+          <span className="checkout-kicker">Корзина пуста</span>
+          <h1 style={{ fontFamily: "'Playfair Display', serif", fontWeight: 400, margin: '10px 0 14px' }}>
+            В вашей шкатулке пока нет украшений
+          </h1>
+          <p style={{ color: 'var(--muted)', fontSize: '13px', marginBottom: '24px' }}>
+            Выберите изделие из коллекции или создайте собственное кольцо в 3D-ателье.
+          </p>
+          <Link to="/catalog">Перейти в каталог →</Link>
+        </section>
       </main>
     );
   }
 
   return (
     <main className="checkout-page">
-      <style>{`
-        .checkout-page {
-          padding: 120px 50px 80px;
-          background: #FFFFFF;
-          min-height: 100vh;
-          color: #333;
-          box-sizing: border-box;
-        }
-        .checkout-status-page {
-          padding: 120px 20px 60px;
-          min-height: 100vh;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          background: #FAFAFA;
-          color: #333;
-          box-sizing: border-box;
-        }
-        .checkout-lookup-box {
-          background: #FAFAFA;
-          padding: 30px;
-          border: 1px solid #EAEAEA;
-          margin-bottom: 40px;
-        }
-        .checkout-lookup-fields {
-          display: flex;
-          gap: 20px;
-          margin-bottom: 20px;
-          flex-wrap: wrap;
-        }
-        .checkout-lookup-fields > * {
-          flex: 1 1 220px;
-        }
-        .checkout-grid {
-          display: flex;
-          gap: 50px;
-          flex-wrap: wrap;
-          align-items: flex-start;
-        }
-        .checkout-form-col {
-          flex: 1 1 460px;
-          min-width: 0;
-        }
-        .checkout-summary-col {
-          flex: 1 1 340px;
-          min-width: 0;
-        }
-        .checkout-card-row {
-          display: flex;
-          gap: 20px;
-          margin-bottom: 30px;
-          flex-wrap: wrap;
-        }
-        .checkout-card-row > div {
-          flex: 1 1 140px;
-        }
-        .checkout-status-lookup {
-          display: flex;
-          gap: 10px;
-          margin-bottom: 30px;
-          flex-wrap: wrap;
-          justify-content: center;
-          max-width: 420px;
-          width: 100%;
-        }
-        @media (max-width: 768px) {
-          .checkout-page {
-            padding: 92px 20px 60px;
-          }
-          .checkout-lookup-box {
-            padding: 20px;
-            margin-bottom: 28px;
-          }
-          .checkout-grid {
-            gap: 32px;
-          }
-          .checkout-card-row {
-            gap: 16px;
-            margin-bottom: 24px;
-          }
-        }
-      `}</style>
+      <button
+        type="button"
+        onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/catalog'))}
+        className="checkout-back-btn"
+      >
+        ← Назад
+      </button>
 
-      <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-        <div style={{ marginBottom: '36px' }}>
-          <span style={{ fontSize: '11px', color: '#999', textTransform: 'uppercase', letterSpacing: '2px' }}>
-            Завершение покупки
-          </span>
-          <h1 style={{ fontSize: 'clamp(24px, 4vw, 32px)', fontWeight: 300, textTransform: 'uppercase', letterSpacing: '2px', margin: '10px 0' }}>
-            Оформление заказа
-          </h1>
-          <p style={{ color: '#777', fontSize: '14px', margin: 0 }}>
-            {user?.token ? (
-              <>Вы вошли как <strong>{user.email}</strong>.</>
-            ) : (
-              <>Оформляете как гость? <Link to="/login" style={{ color: '#333', fontWeight: 'bold' }}>Войдите</Link>, чтобы сохранить заказ.</>
-            )}
-          </p>
-        </div>
+      <header className="checkout-heading">
+        <span className="checkout-kicker">Оформление заказа · Adamas</span>
+        <h1>Завершение покупки</h1>
+        <p>
+          Бесплатная курьерская доставка со страховкой и фирменная упаковка включены в каждый заказ.
+          {!savedUser && (
+            <>
+              {' '}Уже есть аккаунт? <Link to="/login" state={{ from: '/checkout' }}>Войти</Link>
+            </>
+          )}
+        </p>
+      </header>
 
-        {!user?.token && (
-          <form onSubmit={lookupOrder} className="checkout-lookup-box">
-            <strong style={{ display: 'block', marginBottom: '10px' }}>Уже создавали заказ?</strong>
-            <p style={{ color: '#777', fontSize: '13px', marginBottom: '20px' }}>
-              Проверьте его статус по номеру заказа и email.
-            </p>
-            <div className="checkout-lookup-fields">
-              <input
-                value={lookupOrderId}
-                onChange={event => setLookupOrderId(event.target.value)}
-                placeholder="24-значный ID"
-                style={inputStyle}
-              />
-              <input
-                type="email"
-                value={resumeEmail}
-                onChange={event => setResumeEmail(event.target.value)}
-                placeholder="mail@example.com"
-                style={inputStyle}
-              />
+      <form onSubmit={handleSubmit} className="checkout-layout">
+        <div className="checkout-form">
+          <section className="checkout-step-card">
+            <div className="checkout-section-heading">
+              <span className="checkout-step">01</span>
+              <div>
+                <h2>Контактные данные</h2>
+                <p>Для уведомлений о статусе сборки и согласования времени доставки</p>
+              </div>
             </div>
-            {lookupError && <p style={{ color: '#D32F2F', fontSize: '13px', marginBottom: '15px' }}>{lookupError}</p>}
-            <button
-              type="submit"
-              disabled={lookupLoading}
-              style={{ padding: '12px 24px', background: '#FAF8F5', border: '1px solid #D1C7B7', cursor: 'pointer', textTransform: 'uppercase', fontSize: '11px', fontWeight: 'bold' }}
-            >
-              {lookupLoading ? 'Проверяем…' : 'Найти заказ'}
-            </button>
-          </form>
-        )}
 
-        {!items.length ? (
-          <section style={{ textAlign: 'center', padding: '50px 24px', background: '#FAFAFA', border: '1px solid #EAEAEA' }}>
-            <p style={{ color: '#777', marginBottom: '20px' }}>Корзина пока пуста.</p>
-            <Link
-              to="/catalog"
-              style={{ display: 'inline-block', padding: '12px 24px', background: '#333', color: '#fff', textDecoration: 'none', textTransform: 'uppercase', fontSize: '11px', fontWeight: 'bold', letterSpacing: '1px' }}
-            >
-              Вернуться в каталог
-            </Link>
-          </section>
-        ) : (
-          <div className="checkout-grid">
-            <div className="checkout-form-col">
-              <form onSubmit={submit} noValidate>
-                {!user?.token && (
-                  <div style={{ marginBottom: '32px' }}>
-                    <label style={labelStyle}>Email для подтверждения заказа</label>
-                    <input
-                      type="email"
-                      autoComplete="email"
-                      required
-                      value={email}
-                      onChange={event => setEmail(event.target.value)}
-                      placeholder="mail@example.com"
-                      style={inputStyle}
-                    />
-                  </div>
-                )}
+            <div className="checkout-fields-grid">
+              <div className="checkout-field">
+                <label htmlFor="chk-name">Имя и фамилия</label>
+                <input
+                  id="chk-name"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Иван Иванов"
+                />
+              </div>
 
-                <h2 style={{ fontSize: '18px', fontWeight: 300, borderBottom: '1px solid #EAEAEA', paddingBottom: '15px', marginBottom: '16px', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Оплата картой
-                </h2>
-                <p style={{ color: '#999', fontSize: '12px', marginBottom: '24px' }}>
-                  Безопасная демонстрационная форма
-                </p>
-
-                <div style={{ marginBottom: '20px' }}>
-                  <label style={labelStyle}>Номер карты</label>
+              <div className="checkout-field-row">
+                <div className="checkout-field">
+                  <label htmlFor="chk-email">Электронная почта</label>
                   <input
-                    inputMode="numeric"
-                    autoComplete="cc-number"
-                    value={formattedCard}
-                    onChange={event => setCardNumber(event.target.value.replace(/\D/g, '').slice(0, 16))}
-                    placeholder="0000 0000 0000 0000"
-                    style={inputStyle}
+                    id="chk-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
                   />
                 </div>
 
-                <div className="checkout-card-row">
-                  <div>
-                    <label style={labelStyle}>Срок действия</label>
-                    <input
-                      inputMode="numeric"
-                      autoComplete="cc-exp"
-                      value={expiry}
-                      onChange={event => {
-                        const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
-                        setExpiry(digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
-                      }}
-                      placeholder="MM/YY"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>CVV</label>
-                    <input
-                      inputMode="numeric"
-                      autoComplete="cc-csc"
-                      type="password"
-                      value={cvv}
-                      onChange={event => setCvv(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                      placeholder="•••"
-                      style={inputStyle}
-                    />
-                  </div>
-                </div>
-
-                {error && (
-                  <p style={{ color: '#D32F2F', background: '#FFEBEE', padding: '15px', borderLeft: '3px solid #D32F2F', fontSize: '13px', marginBottom: '20px' }}>
-                    {error}
-                  </p>
-                )}
-
-                <p style={{ color: '#999', fontSize: '11px', lineHeight: '1.6', marginBottom: '28px', background: '#FAFAFA', padding: '15px', border: '1px solid #EAEAEA' }}>
-                  Это симуляция эквайринга для разработки. Данные карты не сохраняются и не отправляются в платёжную систему.
-                </p>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  style={{
-                    width: '100%',
-                    padding: '18px',
-                    background: submitting ? '#E5DED5' : '#333',
-                    color: submitting ? '#999' : '#fff',
-                    border: 'none',
-                    textTransform: 'uppercase',
-                    letterSpacing: '2px',
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                    cursor: submitting ? 'wait' : 'pointer',
-                    transition: '0.2s',
-                  }}
-                >
-                  {submitting ? 'Обрабатываем оплату…' : `Оплатить ${formatPrice(total)}`}
-                </button>
-              </form>
-            </div>
-
-            <aside className="checkout-summary-col">
-              <div style={{ background: '#FAFAFA', padding: '24px', border: '1px solid #EAEAEA' }}>
-                <h2 style={{ fontSize: '16px', fontWeight: 400, textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '24px', marginTop: 0 }}>
-                  Ваш заказ
-                </h2>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '28px' }}>
-                  {items.map(item => (
-                    <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '14px', borderBottom: '1px solid #F0F0F0', paddingBottom: '15px' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={{ fontWeight: 400, display: 'block', marginBottom: '5px', wordBreak: 'break-word' }}>
-                          {item.title}
-                        </strong>
-                        <span style={{ color: '#999', fontSize: '12px' }}>
-                          {item.quantity} шт.{item.size ? ` · размер ${item.size}` : ''}
-                        </span>
-                      </div>
-                      <strong style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                        {formatPrice(item.price * item.quantity)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-
-                <div style={{ borderTop: '1px solid #EAEAEA', paddingTop: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                  <span style={{ fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px', color: '#777' }}>Итого</span>
-                  <strong style={{ fontSize: '22px' }}>{formatPrice(total)}</strong>
+                <div className="checkout-field">
+                  <label htmlFor="chk-phone">Телефон</label>
+                  <input
+                    id="chk-phone"
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+7 (999) 000-00-00"
+                  />
                 </div>
               </div>
-            </aside>
+            </div>
+          </section>
+
+          <section className="checkout-step-card">
+            <div className="checkout-section-heading">
+              <span className="checkout-step">02</span>
+              <div>
+                <h2>Доставка и вручение</h2>
+                <p>Персональная доставка курьером ювелирного дома в руки получателю</p>
+              </div>
+            </div>
+
+            <div className="checkout-fields-grid">
+              <div className="checkout-field">
+                <label htmlFor="chk-city">Город</label>
+                <input
+                  id="chk-city"
+                  type="text"
+                  required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Москва"
+                />
+              </div>
+
+              <div className="checkout-field">
+                <label htmlFor="chk-address">Адрес доставки</label>
+                <input
+                  id="chk-address"
+                  type="text"
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Улица, дом, квартира или офис"
+                />
+              </div>
+
+              <div className="checkout-field">
+                <label htmlFor="chk-comment">Пожелания к упаковке или открытке</label>
+                <textarea
+                  id="chk-comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Например: подписать подарочную открытку или доставить после 18:00"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="checkout-step-card">
+            <div className="checkout-section-heading">
+              <span className="checkout-step">03</span>
+              <div>
+                <h2>Оплата картой</h2>
+                <p>Защищённая транзакция с мгновенным подтверждением</p>
+              </div>
+            </div>
+
+            <div className="card-preview">
+              <div className="card-preview__top">
+                <span className="card-preview__brand">Adamas Privé</span>
+                <span className="card-preview__chip" />
+              </div>
+
+              <div className="card-preview__number">
+                {cardNumber || '•••• •••• •••• ••••'}
+              </div>
+
+              <div className="card-preview__bottom">
+                <span>{cardHolder.trim() || fullName.trim() || 'CARDHOLDER NAME'}</span>
+                <span>{cardExpiry || 'MM/YY'}</span>
+              </div>
+            </div>
+
+            <div className="checkout-fields-grid">
+              <div className="checkout-field">
+                <label htmlFor="chk-card">Номер карты</label>
+                <input
+                  id="chk-card"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={cardNumber}
+                  onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                  placeholder="0000 0000 0000 0000"
+                />
+              </div>
+
+              <div className="checkout-field">
+                <label htmlFor="chk-holder">Имя держателя карты</label>
+                <input
+                  id="chk-holder"
+                  type="text"
+                  required
+                  value={cardHolder}
+                  onChange={(e) => setCardHolder(e.target.value.toUpperCase())}
+                  placeholder="IVAN IVANOV"
+                />
+              </div>
+
+              <div className="checkout-field-row">
+                <div className="checkout-field">
+                  <label htmlFor="chk-expiry">Срок действия</label>
+                  <input
+                    id="chk-expiry"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={cardExpiry}
+                    onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                    placeholder="MM/YY"
+                  />
+                </div>
+
+                <div className="checkout-field">
+                  <label htmlFor="chk-cvc">CVC / CVV</label>
+                  <input
+                    id="chk-cvc"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    required
+                    value={cardCvc}
+                    onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="•••"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {error && <p className="checkout-error">{error}</p>}
+        </div>
+
+        <aside className="checkout-summary">
+          <h2>Ваш заказ</h2>
+          <span className="checkout-summary__subtitle">
+            Изделий в заказе: {items.reduce((sum, i) => sum + i.quantity, 0)}
+          </span>
+
+          <div className="checkout-summary__items">
+            {items.map(item => (
+              <div key={item.key} className="checkout-summary__item">
+                <div className="checkout-summary__item-left">
+                  {item.image && (
+                    <div className="checkout-summary__thumb">
+                      <img src={item.image} alt={item.title} />
+                    </div>
+                  )}
+                  <div className="checkout-summary__item-info">
+                    <span className="checkout-summary__item-title">{item.title}</span>
+                    <span className="checkout-summary__item-meta">
+                      {[
+                        item.size ? `Размер ${item.size}` : null,
+                        item.metal,
+                        `× ${item.quantity}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                </div>
+                <span className="checkout-summary__item-price">
+                  {(item.price * item.quantity).toLocaleString('ru-RU')} ₽
+                </span>
+              </div>
+            ))}
           </div>
-        )}
-      </div>
+
+          <div className="checkout-summary__rows">
+            <div className="checkout-summary__row">
+              <span>Фирменная бирюзовая шкатулка и лента</span>
+              <strong>Включено</strong>
+            </div>
+            <div className="checkout-summary__row">
+              <span>Курьерская доставка со страховкой</span>
+              <strong>Бесплатно</strong>
+            </div>
+          </div>
+
+          <div className="checkout-summary__total">
+            <span>Итого к оплате</span>
+            <strong>{formattedTotal} ₽</strong>
+          </div>
+
+          <button type="submit" disabled={submitting} className="checkout-submit">
+            {submitting ? (
+              <>
+                <span className="checkout-spinner" />
+                Оформляем заказ…
+              </>
+            ) : (
+              `Оплатить ${formattedTotal} ₽`
+            )}
+          </button>
+
+          <div className="checkout-guarantee">
+            <span>Сертификат подлинности на каждое украшение</span>
+            <span>Бесплатный возврат или обмен размера в течение 14 дней</span>
+          </div>
+        </aside>
+      </form>
     </main>
   );
 }
