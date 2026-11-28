@@ -6,6 +6,8 @@ import jwt from 'jsonwebtoken';
 import Order from './models/Order.js';
 import Product from './models/Product.js';
 
+import collectionRoutes from './routes/collectionRoutes.js';
+
 import { getPreciousMetalRates } from './services/cbrService.js';
 import pricingRoutes from './routes/pricingRoutes.js';
 
@@ -36,6 +38,8 @@ function luhnCheck(value) {
   }
   return sum % 10 === 0;
 }
+
+
 
 app.use(cors({
   origin: process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173',
@@ -292,7 +296,7 @@ app.post('/api/orders/:id/pay', async (req, res) => {
 });
 // ... после подключения других роутов (например, app.use('/api/pricing', pricingRoutes));
 app.use('/api/products', productRoutes); // <-- Регистрируем роутер каталога
-
+app.use('/api/collections', collectionRoutes);
 // ... после подключения других роутов:
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
