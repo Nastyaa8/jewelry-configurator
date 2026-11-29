@@ -16,6 +16,9 @@ import { useFavorites } from './context/FavoritesContext.jsx';
 import { useApp } from './context/AppContext.jsx';
 import { useCart } from './context/CartContext.jsx';
 
+import LuxurySnowfall from './components/LuxurySnowfall';
+import LogoGiftPeek from './components/LogoGiftPeek.jsx';
+
 function CloseIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
@@ -805,7 +808,10 @@ export default function App() {
             <div className="tiffany-burger-line tiffany-burger-line-bot" style={{ background: '#5CA9A1', width: '100%' }} />
           </button>
 
-          <Link to="/" className="site-brand" onClick={() => setIsMenuOpen(false)}>Adamas</Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Link to="/" className="site-brand" onClick={() => setIsMenuOpen(false)}>Adamas</Link>
+            <LogoGiftPeek onClick={() => setIsMenuOpen(false)} />
+          </div>
         </div>
 
         <div className="site-nav__links">
@@ -979,7 +985,8 @@ export default function App() {
           Adamas Atelier · С 1993 года
         </div>
       </aside>
-
+{/* СНЕГ ТОЛЬКО НА ГЛАВНОЙ СТРАНИЦЕ */}
+      {location.pathname === '/' && <LuxurySnowfall count={55} />}
       {/* МАРШРУТЫ */}
       <Routes>
         <Route path="/" element={
@@ -1696,6 +1703,8 @@ function GiftRitualShowcase() {
           }
         }
       `}</style>
+
+
 
       <div className="adamas-gift-head">
         <span className="catalog-eyebrow">Искусство подарка Adamas</span>

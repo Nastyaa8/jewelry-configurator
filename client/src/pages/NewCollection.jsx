@@ -10,6 +10,8 @@ import {
 } from '../data/newCollection.js';
 import { WINTER_COLLECTIONS, DANCING_COLLECTIONS } from '../data/dancingCollection.js';
 
+const ALL_COLLECTIONS_HERO_IMAGE = '/images/catalog/new-collection.webp';
+
 const CATEGORIES = [
   { id: 'all', label: 'Все изделия' },
   { id: 'rings', label: 'Кольца' },
@@ -85,7 +87,9 @@ export default function NewCollection() {
         const list = Array.isArray(response.data?.data) ? response.data.data : [];
         if (active && list.length) {
           setDatabaseCollections(list);
-          setSelectedCollection(current => current === 'all' || list.some(collection => collection.slug === current) ? current : 'all');
+          setSelectedCollection(current =>
+            current === 'all' || list.some(collection => collection.slug === current) ? current : 'all'
+          );
         }
       } catch (error) {
         console.error('Ошибка загрузки списка коллекций:', error);
@@ -143,8 +147,14 @@ export default function NewCollection() {
 
   const selectedCollectionData = databaseCollections.find(collection => collection.slug === selectedCollection);
 
+  const heroImage =
+    selectedCollection === 'all'
+      ? ALL_COLLECTIONS_HERO_IMAGE
+      : selectedCollectionData?.coverImage || '';
+
   const filteredProducts = products.filter(item => {
-    const matchesCollection = selectedCollection === 'all' ||
+    const matchesCollection =
+      selectedCollection === 'all' ||
       (item.collectionSlug || '').toLowerCase() === selectedCollection.toLowerCase();
     const matchesCategory =
       selectedCategory === 'all' ||
@@ -196,13 +206,29 @@ export default function NewCollection() {
               <button type="button" onClick={() => navigate('/configurator')}>Создать свой дизайн</button>
             </div>
           </div>
-          <div className={`editorial-collection-hero__art ${selectedCollectionData?.coverImage ? 'has-image' : ''}`} aria-hidden="true" style={selectedCollectionData?.coverImage ? { backgroundImage: `url("${selectedCollectionData.coverImage.replace(/["\\]/g, '')}")` } : undefined}>
-            {!selectedCollectionData?.coverImage && <>
-              <span className="editorial-art-orbit editorial-art-orbit--one" />
-              <span className="editorial-art-orbit editorial-art-orbit--two" />
-              <span className="editorial-art-stone" />
-              <span className="editorial-art-caption">LUMIÈRE<br />EN MOUVEMENT</span>
-            </>}
+          <div
+            className={`editorial-collection-hero__art ${heroImage ? 'has-image' : ''}`}
+            aria-hidden="true"
+            style={
+              heroImage
+                ? {
+                    backgroundImage: `url("${heroImage.replace(/["\\]/g, '')}")`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                  }
+                : undefined
+            }
+          >
+            {!heroImage && (
+              <>
+                <span className="editorial-art-orbit editorial-art-orbit--one" />
+                <span className="editorial-art-orbit editorial-art-orbit--two" />
+                <span className="editorial-art-stone" />
+                <span className="editorial-art-caption">
+                  LUMIÈRE<br />EN MOUVEMENT
+                </span>
+              </>
+            )}
           </div>
         </header>
 
@@ -239,7 +265,11 @@ export default function NewCollection() {
         </nav>
 
         <div className="editorial-results-heading">
-          <span>{selectedCollection === 'all' ? 'Избранное сезона' : selectedCollectionData?.title || collectionTabs.find(item => item.id === selectedCollection)?.label}</span>
+          <span>
+            {selectedCollection === 'all'
+              ? 'Избранное сезона'
+              : selectedCollectionData?.title || collectionTabs.find(item => item.id === selectedCollection)?.label}
+          </span>
           <small>{filteredProducts.length} изделий</small>
         </div>
 
@@ -248,7 +278,7 @@ export default function NewCollection() {
             Загрузка коллекций...
           </p>
         ) : filteredProducts.length === 0 ? (
-              <div className="editorial-empty-state">
+          <div className="editorial-empty-state">
             <p>Для выбранной комбинации коллекции и категории пока нет украшений.</p>
           </div>
         ) : (
@@ -260,7 +290,7 @@ export default function NewCollection() {
               const isFav = isFavorite(product._id);
 
               return (
-                  <article key={product._id} className="catalog-card">
+                <article key={product._id} className="catalog-card">
                   <div
                     className="catalog-product-media"
                     onClick={() => openProduct(product)}
