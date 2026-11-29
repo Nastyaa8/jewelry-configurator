@@ -5,7 +5,7 @@ import Product from '../models/Product.js';
 import Collection from '../models/Collection.js';
 import User from '../models/User.js';
 import MailSettings from '../models/MailSettings.js';
-import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { requireActiveUser, requireAdmin, requireAuth } from '../middleware/auth.js';
 import { resetMailTransporter } from '../services/emailService.js';
 
 const router = express.Router();
@@ -21,7 +21,7 @@ function toSlug(value) {
   );
 }
 
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth, requireActiveUser, requireAdmin);
 
 router.get('/me', (req, res) =>
   res.json({ success: true, data: { id: req.user.id, role: req.user.role } })
@@ -255,13 +255,27 @@ router.get('/products', async (req, res) => {
 router.get('/collections', async (req, res) => {
   try {
     const collections = await Collection.find()
-      .populate('productIds', 'title price metal gem images')
+      .populate({
+        path: 'productIds',
+        select: 'title price metal gem images collectionSlug collectionName isDancing',
+        match: { $or: [{ isDancing: true }, { collectionSlug: { $ne: 'moving-diamond' } }] },
+      })
       .sort({ createdAt: -1 })
       .lean();
     return res.json({ success: true, data: collections });
   } catch (error) {
     console.error('Admin collection list failed:', error);
     return res.status(500).json({ success: false, message: 'Не удалось загрузить коллекции' });
+  }
+});
+
+router.get('/collections/count', async (req, res) => {
+  try {
+    const count = await Collection.countDocuments();
+    return res.json({ success: true, data: { count } });
+  } catch (error) {
+    console.error('Admin collection count failed:', error);
+    return res.status(500).json({ success: false, message: 'Не удалось получить количество коллекций' });
   }
 });
 
@@ -272,8 +286,14 @@ router.post('/collections', async (req, res) => {
   }
   const normalizedSlug = toSlug(slug || title);
   const cleanProductIds = Array.isArray(productIds)
-    ? productIds.filter(id => mongoose.isValidObjectId(id))
+    ? [...new Set(productIds.map(String).filter(id => mongoose.isValidObjectId(id)))]
     : [];
+  if (Array.isArray(productIds) && cleanProductIds.length !== new Set(productIds.map(String)).size) {
+    return res.status(400).json({ success: false, message: 'Список товаров содержит некорректные ID' });
+  }
+  if (normalizedSlug === 'moving-diamond' && !Array.isArray(productIds)) {
+    return res.status(400).json({ success: false, message: 'Для moving-diamond необходимо явно передать список товаров с isDancing: true' });
+  }
 
   try {
     const existing = await Collection.findOne({ slug: normalizedSlug }).lean();
@@ -283,18 +303,53 @@ router.post('/collections', async (req, res) => {
         .json({ success: false, message: 'Коллекция с таким slug уже существует' });
     }
 
-    const created = await Collection.create({
-      title: title.trim(),
-      slug: normalizedSlug,
-      subtitle: typeof subtitle === 'string' ? subtitle.trim() : '',
-      description: typeof description === 'string' ? description.trim() : '',
-      coverImage: typeof coverImage === 'string' ? coverImage.trim() : '',
-      productIds: cleanProductIds,
-      isFeatured: Boolean(isFeatured),
-    });
+    if (normalizedSlug !== 'moving-diamond' && cleanProductIds.length) {
+      const ownershipConflict = await Product.exists({
+        _id: { $in: cleanProductIds },
+        collectionSlug: { $ne: '' },
+      });
+      if (ownershipConflict) {
+        return res.status(409).json({ success: false, message: 'Некоторые товары уже привязаны к другой коллекции. Сначала отвяжите их.' });
+      }
+    }
+
+    const requestedProducts = await Product.find({ _id: { $in: cleanProductIds } }).select('_id isDancing').lean();
+    if (requestedProducts.length !== cleanProductIds.length) {
+      return res.status(400).json({ success: false, message: 'Один или несколько выбранных товаров не найдены' });
+    }
+    if (normalizedSlug === 'moving-diamond' && requestedProducts.some(product => !product.isDancing)) {
+      return res.status(400).json({ success: false, message: 'В коллекцию «Подвижный бриллиант» можно добавить только товары с isDancing: true' });
+    }
+
+    let created;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        [created] = await Collection.create([{
+          title: title.trim(),
+          slug: normalizedSlug,
+          subtitle: typeof subtitle === 'string' ? subtitle.trim() : '',
+          description: typeof description === 'string' ? description.trim() : '',
+          coverImage: typeof coverImage === 'string' ? coverImage.trim() : '',
+          productIds: cleanProductIds,
+          isFeatured: Boolean(isFeatured),
+        }], { session });
+        await Product.updateMany(
+          { _id: { $in: cleanProductIds } },
+          { $set: { collectionSlug: normalizedSlug, collectionName: created.title } },
+          { session }
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
 
     const populated = await Collection.findById(created._id)
-      .populate('productIds', 'title price metal gem images')
+      .populate({
+        path: 'productIds',
+        select: 'title price metal gem images collectionSlug collectionName isDancing',
+        match: { $or: [{ isDancing: true }, { collectionSlug: { $ne: 'moving-diamond' } }] },
+      })
       .lean();
 
     return res.status(201).json({ success: true, data: populated });
@@ -325,22 +380,109 @@ router.patch('/collections/:id', async (req, res) => {
   if (typeof coverImage === 'string') update.coverImage = coverImage.trim();
   if (typeof isFeatured === 'boolean') update.isFeatured = isFeatured;
   if (Array.isArray(productIds)) {
-    update.productIds = productIds.filter(id => mongoose.isValidObjectId(id));
+    update.productIds = [...new Set(productIds.map(String).filter(id => mongoose.isValidObjectId(id)))];
+    if (update.productIds.length !== new Set(productIds.map(String)).size) {
+      return res.status(400).json({ success: false, message: 'Список товаров содержит некорректные ID' });
+    }
+  }
+  if (typeof slug === 'string' && toSlug(slug) === 'moving-diamond' && !Array.isArray(productIds)) {
+    return res.status(400).json({ success: false, message: 'Для moving-diamond необходимо явно передать список товаров с isDancing: true' });
   }
 
   try {
-    const updated = await Collection.findByIdAndUpdate(
-      req.params.id,
-      { $set: update },
-      { returnDocument: 'after', runValidators: true }
-    )
-      .populate('productIds', 'title price metal gem images')
-      .lean();
+    const session = await mongoose.startSession();
+    let updated;
+    try {
+      await session.withTransaction(async () => {
+        const collection = await Collection.findById(req.params.id).session(session);
+        if (!collection) return;
+        const previousSlug = collection.slug;
+        const nextSlug = update.slug || previousSlug;
+        const nextTitle = update.title || collection.title;
+        const nextProductIds = Array.isArray(update.productIds)
+          ? update.productIds.map(String)
+          : collection.productIds.map(String);
+        const requestedProducts = await Product.find({ _id: { $in: nextProductIds } })
+          .select('_id isDancing')
+          .session(session)
+          .lean();
+        if (requestedProducts.length !== nextProductIds.length) {
+          const error = new Error('Один или несколько выбранных товаров не найдены');
+          error.status = 400;
+          throw error;
+        }
+        if (nextSlug === 'moving-diamond' && !Array.isArray(update.productIds)) {
+          const error = new Error('Для moving-diamond необходимо явно передать список товаров с isDancing: true');
+          error.status = 400;
+          throw error;
+        }
+        if (nextSlug === 'moving-diamond' && requestedProducts.some(product => !product.isDancing)) {
+          const error = new Error('В коллекцию «Подвижный бриллиант» можно добавить только товары с isDancing: true');
+          error.status = 400;
+          throw error;
+        }
+        const newlySelectedIds = nextProductIds.filter(id => !collection.productIds.some(currentId => String(currentId) === id));
+        if (newlySelectedIds.length) {
+          const ownershipConflict = await Product.exists({
+            _id: { $in: newlySelectedIds },
+            collectionSlug: { $nin: ['', previousSlug] },
+          }).session(session);
+          if (ownershipConflict) {
+            const error = new Error('Некоторые товары уже привязаны к другой коллекции. Сначала отвяжите их.');
+            error.status = 409;
+            throw error;
+          }
+        }
 
+        if (update.title !== undefined) collection.title = update.title;
+        if (update.slug !== undefined) collection.slug = update.slug;
+        if (update.subtitle !== undefined) collection.subtitle = update.subtitle;
+        if (update.description !== undefined) collection.description = update.description;
+        if (update.coverImage !== undefined) collection.coverImage = update.coverImage;
+        if (update.isFeatured !== undefined) collection.isFeatured = update.isFeatured;
+        if (nextSlug === 'moving-diamond') {
+          const dancingIds = requestedProducts
+            .filter(product => product.isDancing)
+            .map(product => String(product._id));
+          collection.productIds = dancingIds;
+        } else if (Array.isArray(update.productIds)) {
+          collection.productIds = update.productIds;
+        }
+        await collection.save({ session });
+
+        if (Array.isArray(update.productIds) || update.slug || update.title) {
+          const removedIds = collection.productIds
+            .map(id => String(id))
+            .filter(id => !nextProductIds.includes(id));
+          await Product.updateMany(
+            { _id: { $in: removedIds }, collectionSlug: previousSlug },
+            { $set: { collectionSlug: '', collectionName: '' } },
+            { session }
+          );
+          await Product.updateMany(
+            { _id: { $in: nextProductIds } },
+            { $set: { collectionSlug: nextSlug, collectionName: nextTitle } },
+            { session }
+          );
+        }
+        updated = collection._id;
+      });
+    } finally {
+      await session.endSession();
+    }
     if (!updated) return res.status(404).json({ success: false, message: 'Коллекция не найдена' });
-    return res.json({ success: true, data: updated });
+    const populated = await Collection.findById(updated)
+      .populate({
+        path: 'productIds',
+        select: 'title price metal gem images collectionSlug collectionName isDancing',
+        match: { $or: [{ isDancing: true }, { collectionSlug: { $ne: 'moving-diamond' } }] },
+      })
+      .lean();
+    return res.json({ success: true, data: populated });
   } catch (error) {
     console.error('Admin collection update failed:', error);
+    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Коллекция с таким slug уже существует' });
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     return res.status(500).json({ success: false, message: 'Не удалось обновить коллекцию' });
   }
 });
@@ -350,7 +492,21 @@ router.delete('/collections/:id', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Некорректный ID коллекции' });
   }
   try {
-    const deleted = await Collection.findByIdAndDelete(req.params.id).lean();
+    const session = await mongoose.startSession();
+    let deleted;
+    try {
+      await session.withTransaction(async () => {
+        deleted = await Collection.findByIdAndDelete(req.params.id, { session }).lean();
+        if (!deleted) return;
+        await Product.updateMany(
+          { collectionSlug: deleted.slug },
+          { $set: { collectionSlug: '', collectionName: '' } },
+          { session }
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
     if (!deleted) return res.status(404).json({ success: false, message: 'Коллекция не найдена' });
     return res.json({ success: true, id: String(deleted._id) });
   } catch (error) {

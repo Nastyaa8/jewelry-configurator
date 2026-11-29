@@ -1,24 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
 import { API_URL } from '../api.js';
-import { WINTER_COLLECTIONS, FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
-const TIFFANY = {
-  primary: '#5CA9A1',
-  primaryHover: '#4C968E',
-  dark: '#235E58',
-  softBg: '#EEF7F6',
-  softBorder: '#CBE4E1',
-  text: '#1D3B38'
-};
-
-const ZOOM_SCALE = 1.3;
-
-
-
-
+import {
+  FALLBACK_NEW_COLLECTION,
+  DANCING_STONES_PRODUCTS
+} from '../data/newCollection.js';
+import { WINTER_COLLECTIONS, DANCING_COLLECTIONS } from '../data/dancingCollection.js';
 
 const CATEGORIES = [
   { id: 'all', label: 'Все изделия' },
@@ -31,6 +21,7 @@ const CATEGORIES = [
 function isNewCollectionItem(item) {
   return Boolean(
     item?.isNew ||
+    item?.isDancing ||
     item?.newCollection ||
     item?.collection === 'new' ||
     item?.collectionSlug ||
@@ -38,8 +29,42 @@ function isNewCollectionItem(item) {
   );
 }
 
+function mergeUniqueProducts(primaryList, fallbackList) {
+  const map = new Map();
+  for (const item of [...primaryList, ...fallbackList]) {
+    const key = (item?.title || item?._id || '').toString().trim().toLowerCase();
+    if (!key) continue;
+    if (!map.has(key)) {
+      map.set(key, item);
+    } else {
+      map.set(key, { ...map.get(key), ...item });
+    }
+  }
+  return Array.from(map.values());
+}
+
 export default function NewCollection() {
-  const [products, setProducts] = useState([]);
+  const localAllProducts = useMemo(
+    () => [...FALLBACK_NEW_COLLECTION, ...DANCING_STONES_PRODUCTS],
+    []
+  );
+
+  const fallbackCollectionTabs = useMemo(() => {
+    const combined = [
+      { id: 'all', label: 'Все коллекции' },
+      ...WINTER_COLLECTIONS.filter(c => c.id !== 'all'),
+      ...DANCING_COLLECTIONS.filter(c => c.id !== 'all')
+    ];
+    const seen = new Set();
+    return combined.filter(col => {
+      if (seen.has(col.id)) return false;
+      seen.add(col.id);
+      return true;
+    });
+  }, []);
+  const [databaseCollections, setDatabaseCollections] = useState([]);
+
+  const [products, setProducts] = useState(localAllProducts);
   const [loading, setLoading] = useState(true);
   const [selectedCollection, setSelectedCollection] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -47,11 +72,25 @@ export default function NewCollection() {
   const [poppingFavId, setPoppingFavId] = useState(null);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { addItem } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
 
   useEffect(() => {
     let active = true;
+
+    const fetchCollections = async () => {
+      try {
+        const response = await axios.get(`${API_URL}/api/collections`);
+        const list = Array.isArray(response.data?.data) ? response.data.data : [];
+        if (active && list.length) {
+          setDatabaseCollections(list);
+          setSelectedCollection(current => current === 'all' || list.some(collection => collection.slug === current) ? current : 'all');
+        }
+      } catch (error) {
+        console.error('Ошибка загрузки списка коллекций:', error);
+      }
+    };
 
     const fetchNewProducts = async () => {
       try {
@@ -64,12 +103,16 @@ export default function NewCollection() {
 
         const fromApi = list.filter(isNewCollectionItem);
         if (active) {
-          setProducts(fromApi.length > 0 ? [...fromApi, ...FALLBACK_NEW_COLLECTION] : FALLBACK_NEW_COLLECTION);
+          setProducts(
+            fromApi.length > 0
+              ? mergeUniqueProducts(fromApi, localAllProducts)
+              : localAllProducts
+          );
         }
       } catch (error) {
         console.error('Ошибка загрузки новой коллекции:', error);
         if (active) {
-          setProducts(FALLBACK_NEW_COLLECTION);
+          setProducts(localAllProducts);
         }
       } finally {
         if (active) {
@@ -78,13 +121,30 @@ export default function NewCollection() {
       }
     };
 
+    fetchCollections();
     fetchNewProducts();
     return () => { active = false; };
-  }, []);
+  }, [localAllProducts]);
+
+  useEffect(() => {
+    const collection = searchParams.get('collection');
+    if (collection) setSelectedCollection(collection);
+  }, [searchParams]);
+
+  const collectionTabs = useMemo(() => {
+    if (databaseCollections.length) {
+      return [
+        { id: 'all', label: 'Все коллекции' },
+        ...databaseCollections.map(collection => ({ id: collection.slug, label: collection.title })),
+      ];
+    }
+    return fallbackCollectionTabs;
+  }, [databaseCollections, fallbackCollectionTabs]);
+
+  const selectedCollectionData = databaseCollections.find(collection => collection.slug === selectedCollection);
 
   const filteredProducts = products.filter(item => {
-    const matchesCollection =
-      selectedCollection === 'all' ||
+    const matchesCollection = selectedCollection === 'all' ||
       (item.collectionSlug || '').toLowerCase() === selectedCollection.toLowerCase();
     const matchesCategory =
       selectedCategory === 'all' ||
@@ -94,30 +154,6 @@ export default function NewCollection() {
 
   const handleSizeSelect = (productId, size) => {
     setSelectedSizes(prev => ({ ...prev, [productId]: size }));
-  };
-
-  const handleMouseMove = (e) => {
-    const el = e.currentTarget;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const normX = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
-    const normY = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
-
-    const maxShiftX = (rect.width * (ZOOM_SCALE - 1)) / 2;
-    const maxShiftY = (rect.height * (ZOOM_SCALE - 1)) / 2;
-
-    const translateX = -normX * 2 * maxShiftX;
-    const translateY = -normY * 2 * maxShiftY;
-
-    el.style.setProperty('--zoom-x', `${translateX.toFixed(1)}px`);
-    el.style.setProperty('--zoom-y', `${translateY.toFixed(1)}px`);
-  };
-
-  const handleMouseLeave = (e) => {
-    const el = e.currentTarget;
-    el.style.setProperty('--zoom-x', '0px');
-    el.style.setProperty('--zoom-y', '0px');
   };
 
   const handleToggleFavorite = (e, productId) => {
@@ -138,56 +174,55 @@ export default function NewCollection() {
   };
 
   return (
-    <div className="catalog-page">
-      <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+    <main className="new-collection-page">
+      <div className="new-collection-shell catalog-page">
 
-        {/* Шапка страницы */}
         <div className="catalog-header">
           <div>
-            <span className="catalog-eyebrow">Главная / Новогодние коллекции</span>
-            <h1 className="catalog-title">Новогодние коллекции</h1>
-            <p className="catalog-subtitle">
-              Winter Solstice, Midnight Frost, Gilded Eve и Crystal Bell — праздничные выпуски ювелирного дома
-            </p>
+            <span className="catalog-eyebrow">Adamas · Новинки</span>
+            <h1 className="catalog-title">Коллекции сезона</h1>
+            <p className="catalog-subtitle">Откройте новые украшения и выберите близкую вам историю.</p>
           </div>
-
-          <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => navigate('/catalog')}
-              className="catalog-filter-btn"
-            >
-              Весь каталог
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/configurator')}
-              className="catalog-minimal-btn"
-            >
-              Создать свой дизайн →
-            </button>
-          </div>
+          <button type="button" onClick={() => navigate('/catalog')} className="catalog-minimal-btn">Весь каталог →</button>
         </div>
 
-        {/* Выбор новогодней коллекции */}
-        <div className="catalog-filters">
-          {WINTER_COLLECTIONS.map(col => {
+        <header className="editorial-collection-hero">
+          <div className="editorial-collection-hero__copy">
+            <span className="editorial-eyebrow">Ювелирный дом · Новые главы</span>
+            <h1>{selectedCollectionData?.title || <>Новые<br />коллекции</>}</h1>
+            <p>{selectedCollectionData?.description || 'Украшения, в которых встречаются чистота линии, драгоценные материалы и свет, созданный для движения.'}</p>
+            <div className="editorial-hero-actions">
+              <button type="button" onClick={() => navigate('/catalog')}>Весь каталог <span>↗</span></button>
+              <button type="button" onClick={() => navigate('/configurator')}>Создать свой дизайн</button>
+            </div>
+          </div>
+          <div className={`editorial-collection-hero__art ${selectedCollectionData?.coverImage ? 'has-image' : ''}`} aria-hidden="true" style={selectedCollectionData?.coverImage ? { backgroundImage: `url("${selectedCollectionData.coverImage.replace(/["\\]/g, '')}")` } : undefined}>
+            {!selectedCollectionData?.coverImage && <>
+              <span className="editorial-art-orbit editorial-art-orbit--one" />
+              <span className="editorial-art-orbit editorial-art-orbit--two" />
+              <span className="editorial-art-stone" />
+              <span className="editorial-art-caption">LUMIÈRE<br />EN MOUVEMENT</span>
+            </>}
+          </div>
+        </header>
+
+        <nav className="editorial-collection-tabs" aria-label="Коллекции">
+          {collectionTabs.map(col => {
             const isActive = selectedCollection === col.id;
             return (
               <button
                 key={col.id}
                 type="button"
                 onClick={() => setSelectedCollection(col.id)}
-                className={`catalog-filter-btn ${isActive ? 'is-active' : ''}`}
+                className={`editorial-collection-tab ${isActive ? 'is-active' : ''}`}
               >
                 {col.label}
               </button>
             );
           })}
-        </div>
+        </nav>
 
-        {/* Фильтры по категориям внутри выбранной коллекции */}
-        <div className="catalog-filters" style={{ marginTop: '-16px' }}>
+        <nav className="editorial-category-tabs" aria-label="Категории украшений">
           {CATEGORIES.map(cat => {
             const isActive = selectedCategory === cat.id;
             return (
@@ -195,38 +230,40 @@ export default function NewCollection() {
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`catalog-filter-btn ${isActive ? 'is-active' : ''}`}
+                className={`editorial-category-tab ${isActive ? 'is-active' : ''}`}
               >
                 {cat.label}
               </button>
             );
           })}
+        </nav>
+
+        <div className="editorial-results-heading">
+          <span>{selectedCollection === 'all' ? 'Избранное сезона' : selectedCollectionData?.title || collectionTabs.find(item => item.id === selectedCollection)?.label}</span>
+          <small>{filteredProducts.length} изделий</small>
         </div>
 
-        {loading ? (
+        {loading && filteredProducts.length === 0 ? (
           <p style={{ color: 'var(--muted)', textAlign: 'center', marginTop: '60px' }}>
-            Загрузка новогодних коллекций...
+            Загрузка коллекций...
           </p>
         ) : filteredProducts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--muted)' }}>
+              <div className="editorial-empty-state">
             <p>Для выбранной комбинации коллекции и категории пока нет украшений.</p>
           </div>
         ) : (
-          <div className="catalog-grid">
+          <div className="catalog-grid editorial-product-grid">
             {filteredProducts.map(product => {
-              const activeSize = selectedSizes[product._id] || '17';
+              const activeSize = selectedSizes[product._id] || product.sizes?.[0] || '17';
               const primaryImage = product.images?.[0] || '';
               const secondaryImage = product.images?.[1] || '';
               const isFav = isFavorite(product._id);
-              const collectionLabel = product.collectionName || 'Новогодняя коллекция';
 
               return (
-                <article key={product._id} className="catalog-card">
+                  <article key={product._id} className="catalog-card">
                   <div
                     className="catalog-product-media"
                     onClick={() => openProduct(product)}
-                    onMouseMove={handleMouseMove}
-                    onMouseLeave={handleMouseLeave}
                   >
                     {primaryImage ? (
                       <>
@@ -248,7 +285,7 @@ export default function NewCollection() {
                     ) : (
                       <div className="catalog-media-placeholder">
                         <span>ADAMAS</span>
-                        <small>{collectionLabel}</small>
+                        <small>{product.collectionName || 'Новая коллекция'}</small>
                       </div>
                     )}
 
@@ -278,7 +315,7 @@ export default function NewCollection() {
                   <div className="catalog-card__body">
                     <div>
                       <div className="catalog-card__meta">
-                        {[collectionLabel, product.metal].filter(Boolean).join(' · ')}
+                        {[product.metal, product.gem || product.stone].filter(Boolean).join(' · ')}
                       </div>
 
                       <h2
@@ -297,7 +334,7 @@ export default function NewCollection() {
                       <div className="catalog-size-picker">
                         <span className="catalog-size-label">Размер</span>
                         <div className="catalog-size-list">
-                          {['16', '17', '18', '19'].map(size => (
+                          {(Array.isArray(product.sizes) && product.sizes.length ? product.sizes : ['16', '17', '18', '19']).map(size => (
                             <button
                               key={size}
                               type="button"
@@ -333,6 +370,6 @@ export default function NewCollection() {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

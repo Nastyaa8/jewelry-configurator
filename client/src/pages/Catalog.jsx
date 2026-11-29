@@ -6,8 +6,9 @@ import { useFavorites } from '../context/FavoritesContext.jsx';
 import { API_URL } from '../api.js';
 import { FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
 
+const CloseIcon = () => <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>;
+
 const DEFAULT_SIZES = ['16', '17', '18', '19'];
-const ZOOM_SCALE = 1.3;
 
 const CATEGORIES = [
   { id: 'all', label: 'Все изделия' },
@@ -211,30 +212,6 @@ export default function Catalog() {
     setSelectedSizes(prev => ({ ...prev, [productId]: size }));
   };
 
-  const handleMouseMove = (e) => {
-    const el = e.currentTarget;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    const normX = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
-    const normY = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
-
-    const maxShiftX = (rect.width * (ZOOM_SCALE - 1)) / 2;
-    const maxShiftY = (rect.height * (ZOOM_SCALE - 1)) / 2;
-
-    const translateX = -normX * 2 * maxShiftX;
-    const translateY = -normY * 2 * maxShiftY;
-
-    el.style.setProperty('--zoom-x', `${translateX.toFixed(1)}px`);
-    el.style.setProperty('--zoom-y', `${translateY.toFixed(1)}px`);
-  };
-
-  const handleMouseLeave = (e) => {
-    const el = e.currentTarget;
-    el.style.setProperty('--zoom-x', '0px');
-    el.style.setProperty('--zoom-y', '0px');
-  };
-
   const handleToggleFavorite = (e, productId) => {
     e.stopPropagation();
     const willBeFavorite = !isFavorite(productId);
@@ -397,8 +374,6 @@ export default function Catalog() {
                   <div
                     className="catalog-product-media"
                     onClick={() => openProduct(product)}
-                    onMouseMove={handleMouseMove}
-                    onMouseLeave={handleMouseLeave}
                   >
                     {primaryImage ? (
                       <>
@@ -516,10 +491,10 @@ export default function Catalog() {
           <button
             type="button"
             onClick={() => setFilterOpen(false)}
-            className="filter-drawer__close"
+            className="icon-close-btn filter-drawer__close"
             aria-label="Закрыть фильтры"
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
 

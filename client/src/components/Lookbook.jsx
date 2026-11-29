@@ -1,53 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
+import { ALL_NEW_COLLECTION_PRODUCTS } from '../data/newCollection.js';
+import { API_URL } from '../api.js';
+import axios from 'axios';
 
-export const NEW_COLLECTION_ITEMS = [
-  {
-    _id: 'new-eclat-solitaire',
-    title: 'Кольцо Éclat Solitaire',
-    category: 'rings',
-    metal: 'Белое и розовое золото 585 · Бриллиант',
-    price: 148000,
-    size: '17',
-    description: 'Центральный бриллиант в ореоле микропаве и утончённая раздвоенная шинка.',
-    image: '/lookbook/lookbook-2.webp',
-    isNew: true
-  },
-  {
-    _id: 'new-lumiere-drop',
-    title: 'Серьги Lumière Hoop',
-    category: 'earrings',
-    metal: 'Желтое золото 585',
-    price: 112000,
-    size: '17',
-    description: 'Объёмные витые серьги-кольца с мягким светоотражением на каждый день.',
-    image: 'https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=900&q=80',
-    isNew: true
-  },
-  {
-    _id: 'new-aura-fine',
-    title: 'Колье Aura Pendant',
-    category: 'necklaces',
-    metal: 'Белое золото 585',
-    price: 96000,
-    size: '17',
-    description: 'Изящный кулон на тонкой цепочке, который красиво ложится в ключичную линию.',
-    image: 'https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=80',
-    isNew: true
-  },
-  {
-    _id: 'new-tender-line',
-    title: 'Шинка Pavé Atelier',
-    category: 'rings',
-    metal: 'Белое золото 585',
-    price: 129000,
-    size: '17',
-    description: 'Детализированная боковая грань с россыпью камней для игры света при повороте руки.',
-    image: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=900&q=80',
-    isNew: true
-  }
-];
+const LOOKBOOK_PRODUCTS = [
+  { ...ALL_NEW_COLLECTION_PRODUCTS.find(product => product._id === 'prod-01'), slug: 'eclat-solitaire', sku: 'ADM-LB-001' },
+  { ...ALL_NEW_COLLECTION_PRODUCTS.find(product => product._id === 'prod-06'), slug: 'lumiere-hoop', sku: 'ADM-LB-002' },
+  { ...ALL_NEW_COLLECTION_PRODUCTS.find(product => product._id === 'prod-11'), slug: 'aura-pendant', sku: 'ADM-LB-003' }
+].filter(product => product._id);
+
+export const NEW_COLLECTION_ITEMS = LOOKBOOK_PRODUCTS;
 
 const EDITORIAL_CARDS = [
   {
@@ -92,6 +56,47 @@ export default function Lookbook() {
   const [activeSpotId, setActiveSpotId] = useState(null);
   const [hoveredCardId, setHoveredCardId] = useState(null);
   const [addedId, setAddedId] = useState(null);
+  const [dbProducts, setDbProducts] = useState([]);
+
+  useEffect(() => {
+    const root = document.querySelector('.lookbook-reveal');
+    if (!root || !('IntersectionObserver' in window)) {
+      root?.classList.add('is-visible');
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        root.classList.add('is-visible');
+        observer.disconnect();
+      }
+    }, { threshold: 0.12 });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    axios.get(`${API_URL}/api/products`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (data?.success && Array.isArray(data.data)) setDbProducts(data.data);
+      })
+      .catch(error => {
+        if (!axios.isCancel(error)) console.warn('Lookbook использует локальные товары до загрузки API:', error);
+      });
+    return () => controller.abort();
+  }, []);
+
+  const resolveProduct = product => dbProducts.find(item =>
+    (product.slug && item.slug === product.slug) ||
+    (product.sku && item.sku === product.sku) ||
+    item.title === product.title
+  ) || product;
+
+  const openProduct = product => {
+    const resolved = resolveProduct(product);
+    const productId = resolved._id || resolved.id || resolved.slug;
+    if (productId) navigate(`/catalog/${encodeURIComponent(productId)}`, { state: { product: resolved } });
+  };
 
 
 
@@ -122,7 +127,8 @@ export default function Lookbook() {
 
   return (
     <section
-      aria-label="Лукбук новой коллекции"
+      aria-label="Истории Adamas"
+      className="lookbook-reveal"
       style={{
         maxWidth: '1260px',
         margin: '0 auto',
@@ -292,7 +298,7 @@ export default function Lookbook() {
             Новая коллекция
           </span>
           <h2 style={{ fontSize: '32px', fontWeight: 300, letterSpacing: '2px', textTransform: 'uppercase', margin: '8px 0 0 0', color: '#141918' }}>
-            Украшения в фокусе
+            Истории, которые остаются
           </h2>
         </div>
 
@@ -319,7 +325,7 @@ export default function Lookbook() {
               onMouseLeave={() => setHoveredCardId(null)}
               style={{
                 height: card.height,
-                transform: isHovered ? 'scale(1.04)' : 'scale(1)',
+                transform: isHovered ? 'translateY(-5px)' : 'translateY(0)',
                 boxShadow: isHovered
                   ? '0 24px 48px rgba(17, 24, 23, 0.14)'
                   : '0 16px 36px rgba(17, 24, 23, 0.08)',
@@ -367,7 +373,8 @@ export default function Lookbook() {
                   }}
                 />
 
-                <div
+                <button
+                  type="button"
                   onClick={() => navigate('/new-collection')}
                   style={{
                     position: 'absolute',
@@ -393,12 +400,13 @@ export default function Lookbook() {
                   <h3 style={{ fontSize: '24px', fontWeight: 400, margin: 0, lineHeight: 1.2 }}>
                     {card.title}
                   </h3>
-                </div>
+                </button>
               </div>
 
               {card.hotspots.map((spot) => {
+                const product = resolveProduct(spot.product);
                 const isOpen = activeSpotId === spot.id;
-                const isAdded = addedId === spot.product._id;
+                const isAdded = addedId === product._id;
 
                 return (
                   <div
@@ -414,7 +422,7 @@ export default function Lookbook() {
                   >
                     <button
                       type="button"
-                      aria-label={`${spot.label}: ${spot.product.title}`}
+                      aria-label={`${spot.label}: ${product.title}`}
                       aria-expanded={isOpen}
                       onClick={() => setActiveSpotId(isOpen ? null : spot.id)}
                       className="hotspot-pulse-btn"
@@ -472,19 +480,26 @@ export default function Lookbook() {
                         >
                           {spot.label}
                         </div>
-                        <div style={{ fontSize: '14px', fontWeight: 600, color: '#111', marginBottom: '4px' }}>
-                          {spot.product.title}
-                        </div>
+          <button type="button" className="lookbook-product-title" onClick={() => openProduct(product)}>
+                          {product.title}
+          </button>
                         <div style={{ fontSize: '11px', color: '#666', lineHeight: 1.45, marginBottom: '10px' }}>
-                          {spot.product.metal}
+                          {product.metal}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                           <strong style={{ fontSize: '14px', color: '#111' }}>
-                            {spot.product.price.toLocaleString('ru-RU')} ₽
+                            {Number(product.price).toLocaleString('ru-RU')} ₽
                           </strong>
                           <button
                             type="button"
-                            onClick={() => handleQuickAdd(spot.product)}
+                            onClick={() => openProduct(product)}
+                            className="lookbook-product-cta"
+                          >
+                            Смотреть товар →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAdd(product)}
                             style={{
                               padding: '7px 11px',
                               background: isAdded ? '#235E58' : '#5CA9A1',

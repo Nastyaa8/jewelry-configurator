@@ -42,6 +42,7 @@ export default function AtelierStory() {
   return (
     <section
       aria-label="История бренда и мастерская"
+      className="scroll-reveal"
       style={{
         background: '#FAF8F5',
         borderTop: '1px solid #EAE5DC',

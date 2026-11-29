@@ -6,7 +6,11 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   try {
     const collections = await Collection.find()
-      .populate('productIds', 'title category price metal gem images description')
+      .populate({
+        path: 'productIds',
+        select: 'title category price metal gem images description isDancing',
+        match: { $or: [{ isDancing: true }, { collectionSlug: { $ne: 'moving-diamond' } }] },
+      })
       .sort({ createdAt: -1 })
       .lean();
     return res.json({ success: true, data: collections });

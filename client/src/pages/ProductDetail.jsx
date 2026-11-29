@@ -4,13 +4,16 @@ import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
 import { useFavorites } from '../context/FavoritesContext.jsx';
 import { API_URL } from '../api.js';
-import { FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
+import { ALL_NEW_COLLECTION_PRODUCTS } from '../data/newCollection.js';
 
 const DETAIL_ZOOM_SCALE = 1.3;
 const DEFAULT_SIZES = ['16', '17', '18', '19', '20'];
 
-function findFallbackProduct(productId) {
-  return FALLBACK_NEW_COLLECTION.find(item => String(item._id) === String(productId)) || null;
+function findFallbackProduct(productId, suppliedProduct) {
+  const candidates = [...ALL_NEW_COLLECTION_PRODUCTS, suppliedProduct].filter(Boolean);
+  return candidates.find(item =>
+    [item._id, item.id, item.slug, item.sku].filter(Boolean).some(value => String(value) === String(productId))
+  ) || null;
 }
 
 export default function ProductDetail() {
@@ -21,10 +24,7 @@ export default function ProductDetail() {
   const { isFavorite, toggleFavorite } = useFavorites();
 
   const stateProduct = location.state?.product;
-  const initialProduct =
-    stateProduct && String(stateProduct._id) === String(id)
-      ? stateProduct
-      : findFallbackProduct(id);
+  const initialProduct = findFallbackProduct(id, stateProduct);
 
   const [product, setProduct] = useState(initialProduct);
   const [loading, setLoading] = useState(!initialProduct);
@@ -38,10 +38,7 @@ export default function ProductDetail() {
 
   useEffect(() => {
     const currentStateProduct = location.state?.product;
-    const backupProduct =
-      currentStateProduct && String(currentStateProduct._id) === String(id)
-        ? currentStateProduct
-        : findFallbackProduct(id);
+    const backupProduct = findFallbackProduct(id, currentStateProduct);
 
     setActiveImage(0);
     setAdded(false);
@@ -60,7 +57,9 @@ export default function ProductDetail() {
     axios.get(`${API_URL}/api/products`)
       .then(response => {
         if (response.data?.success && Array.isArray(response.data.data)) {
-          const found = response.data.data.find(p => String(p._id) === String(id));
+          const found = response.data.data.find(p =>
+            [p._id, p.id, p.slug, p.sku].filter(Boolean).some(value => String(value) === String(id))
+          );
           const resolved = found || backupProduct || null;
           setProduct(resolved);
           if (resolved) {

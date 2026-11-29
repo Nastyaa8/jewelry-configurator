@@ -70,6 +70,8 @@ export default function AdminDashboard() {
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
   const [collections, setCollections] = useState([]);
+  const [collectionCount, setCollectionCount] = useState(0);
+  const [collectionProductSearch, setCollectionProductSearch] = useState('');
   const [mailForm, setMailForm] = useState({
     host: '',
     port: 587,
@@ -143,15 +145,15 @@ export default function AdminDashboard() {
         }
 
         if (selectedTab === 'collections') {
-          const [colRes, prodRes] = await Promise.all([
+          const [colRes, prodRes, countRes] = await Promise.all([
             api().get('/api/admin/collections'),
-            products.length > 0
-              ? Promise.resolve({ data: { data: products } })
-              : api().get('/api/admin/products'),
+            api().get('/api/admin/products'),
+            api().get('/api/admin/collections/count'),
           ]);
           const colList = Array.isArray(colRes.data?.data) ? colRes.data.data : [];
           const prodList = Array.isArray(prodRes.data?.data) ? prodRes.data.data : [];
           setCollections(colList);
+          setCollectionCount(Number(countRes.data?.data?.count) || 0);
           if (prodList.length > 0) setProducts(prodList);
           return;
         }
@@ -184,7 +186,7 @@ export default function AdminDashboard() {
         setLoading(false);
       }
     },
-    [api, logout, products, tab]
+    [api, logout, tab]
   );
 
   useEffect(() => {
@@ -433,6 +435,7 @@ export default function AdminDashboard() {
         : [],
       isFeatured: Boolean(col.isFeatured),
     });
+    setCollectionProductSearch('');
   };
 
   const cancelEditCollection = () => {
@@ -449,6 +452,14 @@ export default function AdminDashboard() {
     }));
   };
 
+  const collectionProducts = products.filter(product => {
+    if (collectionForm.slug.trim().toLowerCase() === 'moving-diamond' && !product.isDancing) return false;
+    const query = collectionProductSearch.trim().toLowerCase();
+    return !query || [product.title, product.category, product.collectionName]
+      .filter(Boolean)
+      .some(value => value.toLowerCase().includes(query));
+  });
+
   const submitCollection = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -461,19 +472,24 @@ export default function AdminDashboard() {
           collectionForm
         );
         if (data?.data) {
-          setCollections(prev =>
-            prev.map(c => (c._id === editingCollectionId ? data.data : c))
-          );
+          setCollections(prev => prev.map(c => (c._id === editingCollectionId ? data.data : c)));
+          setCollectionCount(count => Math.max(count, collections.length));
+        } else {
+          await loadTab('collections');
         }
         setEditingCollectionId(null);
         setCollectionForm(EMPTY_COLLECTION_FORM);
+        setCollectionProductSearch('');
         setMessage('Коллекция обновлена.');
       } else {
         const { data } = await api().post('/api/admin/collections', collectionForm);
         if (data?.data) {
           setCollections(prev => [data.data, ...prev]);
+          setCollectionCount(count => count + 1);
         }
+        else await loadTab('collections');
         setCollectionForm(EMPTY_COLLECTION_FORM);
+        setCollectionProductSearch('');
         setMessage('Коллекция создана.');
       }
     } catch (requestError) {
@@ -489,7 +505,7 @@ export default function AdminDashboard() {
     setMessage('');
     try {
       await api().delete(`/api/admin/collections/${col._id}`);
-      setCollections(prev => prev.filter(c => c._id !== col._id));
+      await loadTab('collections');
       if (editingCollectionId === col._id) cancelEditCollection();
       setMessage(`Коллекция «${col.title}» удалена.`);
     } catch (requestError) {
@@ -652,7 +668,7 @@ export default function AdminDashboard() {
   const tabs = [
     ['orders', `Заказы (${orders.length})`],
     ['products', `Товары (${products.length})`],
-    ['collections', `Коллекции (${collections.length})`],
+    ['collections', `Коллекции (${collectionCount})`],
     ['customers', `Клиенты (${customers.length})`],
     ['mail', 'Почта'],
   ];
@@ -1737,6 +1753,19 @@ export default function AdminDashboard() {
               >
                 Товары в коллекции ({collectionForm.productIds.length})
               </div>
+              <input
+                type="search"
+                value={collectionProductSearch}
+                onChange={event => setCollectionProductSearch(event.target.value)}
+                placeholder="Поиск по названию, категории или коллекции"
+                aria-label="Поиск товаров для коллекции"
+                style={{ ...inputStyle, marginBottom: 10 }}
+              />
+              {collectionForm.slug.trim().toLowerCase() === 'moving-diamond' && (
+                <p style={{ margin: '0 0 10px', fontSize: 12, color: '#666' }}>
+                  Отображаются только товары с флагом isDancing.
+                </p>
+              )}
               <div
                 style={{
                   display: 'grid',
@@ -1748,7 +1777,7 @@ export default function AdminDashboard() {
                   border: '1px solid #EAEAEA',
                 }}
               >
-                {products.map(prod => (
+                {collectionProducts.map(prod => (
                   <label
                     key={prod._id}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}
@@ -1758,12 +1787,15 @@ export default function AdminDashboard() {
                       checked={collectionForm.productIds.includes(prod._id)}
                       onChange={() => toggleCollectionProduct(prod._id)}
                     />
-                    <span>{prod.title}</span>
+                      <span>{prod.title}{prod.isDancing && <small style={{ marginLeft: 8, color: '#0a8f87' }}>Подвижный камень</small>}</span>
                     <small style={{ color: '#999' }}>
                       ({Number(prod.price || 0).toLocaleString('ru-RU')} ₽)
                     </small>
                   </label>
                 ))}
+                {collectionProducts.length === 0 && (
+                  <span style={{ color: '#777', fontSize: 13 }}>Подходящие товары не найдены.</span>
+                )}
               </div>
             </div>
 

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext.jsx';
+import { useApp } from '../context/AppContext.jsx';
 import { API_URL } from '../api.js';
 
 function formatCardNumber(value) {
@@ -17,9 +18,10 @@ function formatExpiry(value) {
 
 export default function Checkout() {
   const { items, total, clearCart } = useCart();
+  const { user, setSession } = useApp();
   const navigate = useNavigate();
 
-  const savedUser = useMemo(() => {
+  const storedProfile = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem('user') || 'null');
     } catch {
@@ -27,11 +29,11 @@ export default function Checkout() {
     }
   }, []);
 
-  const [fullName, setFullName] = useState(savedUser?.name || '');
-  const [email, setEmail] = useState(savedUser?.email || '');
-  const [phone, setPhone] = useState('');
-  const [city, setCity] = useState('Москва');
-  const [address, setAddress] = useState('');
+  const [fullName, setFullName] = useState(storedProfile?.name || user?.name || '');
+  const [email, setEmail] = useState(storedProfile?.email || user?.email || '');
+  const [phone, setPhone] = useState(storedProfile?.phone || user?.phone || '');
+  const [city, setCity] = useState(storedProfile?.city || user?.city || 'Москва');
+  const [address, setAddress] = useState(storedProfile?.address || user?.address || '');
   const [comment, setComment] = useState('');
 
   const [cardNumber, setCardNumber] = useState('');
@@ -44,6 +46,16 @@ export default function Checkout() {
   const [orderResult, setOrderResult] = useState(null);
 
   const formattedTotal = (Number(total) || 0).toLocaleString('ru-RU');
+
+  useEffect(() => {
+    const profile = user?.token ? user : storedProfile;
+    if (!profile) return;
+    setFullName(current => current || profile.name || '');
+    setEmail(current => current || profile.email || '');
+    setPhone(current => current || profile.phone || '');
+    setCity(current => current || profile.city || 'Москва');
+    setAddress(current => current || profile.address || '');
+  }, [user, storedProfile]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -59,6 +71,14 @@ export default function Checkout() {
       const cleanEmail = email.trim().toLowerCase();
       const cleanName = fullName.trim();
       const cleanPhone = phone.trim();
+      const cleanCity = city.trim();
+      const cleanAddress = address.trim();
+
+      if (!cleanName || !cleanPhone || !cleanCity || !cleanAddress) {
+        setError('Заполните имя, телефон и адрес доставки.');
+        setSubmitting(false);
+        return;
+      }
 
       const payload = {
        items: items.map(item => ({
@@ -83,14 +103,16 @@ export default function Checkout() {
         phone: cleanPhone,
         guestEmail: cleanEmail,
         customerEmail: cleanEmail,
+        city: cleanCity,
+        address: cleanAddress,
         customer: {
           name: cleanName,
           email: cleanEmail,
           phone: cleanPhone,
         },
         shippingAddress: {
-          city: city.trim(),
-          address: address.trim(),
+          city: cleanCity,
+          address: cleanAddress,
           comment: comment.trim(),
         },
         paymentMethod: 'card',
@@ -99,6 +121,29 @@ export default function Checkout() {
       const { data } = await axios.post(`${API_URL}/api/orders`, payload, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+
+      if (token) {
+        const profilePayload = {
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          city: cleanCity,
+          address: cleanAddress,
+        };
+        try {
+          await axios.patch(`${API_URL}/api/auth/me`, profilePayload, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          setSession({
+            ...user,
+            token,
+            ...profilePayload,
+            role: user?.role,
+          });
+        } catch (profileError) {
+          console.error('Не удалось сохранить контактные данные в профиль:', profileError);
+        }
+      }
 
       const createdOrder = data?.order || data?.data || data;
       const refCode =
@@ -180,7 +225,7 @@ export default function Checkout() {
         <h1>Завершение покупки</h1>
         <p>
           Бесплатная курьерская доставка со страховкой и фирменная упаковка включены в каждый заказ.
-          {!savedUser && (
+          {!user?.token && !storedProfile && (
             <>
               {' '}Уже есть аккаунт? <Link to="/login" state={{ from: '/checkout' }}>Войти</Link>
             </>

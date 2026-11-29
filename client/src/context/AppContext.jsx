@@ -19,6 +19,10 @@ function getStoredUser() {
     token: token && token !== 'null' && token !== 'undefined' ? token : null,
     role: localStorage.getItem('role') || parsedUser?.role || null,
     email: localStorage.getItem('email') || parsedUser?.email || null,
+    name: parsedUser?.name || '',
+    phone: parsedUser?.phone || '',
+    address: parsedUser?.address || '',
+    city: parsedUser?.city || '',
   };
 }
 
@@ -41,10 +45,18 @@ export function AppProvider({ children }) {
         const nextRole = data.data.role || 'user';
         const nextEmail = data.data.email || '';
 
-        setUser(current => ({ ...current, role: nextRole, email: nextEmail }));
+        const nextProfile = {
+          name: data.data.name || '',
+          email: nextEmail,
+          phone: data.data.phone || '',
+          address: data.data.address || '',
+          city: data.data.city || '',
+          role: nextRole,
+        };
+        setUser(current => ({ ...current, ...nextProfile }));
         localStorage.setItem('role', nextRole);
         localStorage.setItem('email', nextEmail);
-        localStorage.setItem('user', JSON.stringify({ email: nextEmail, role: nextRole }));
+        localStorage.setItem('user', JSON.stringify(nextProfile));
 
         const serverWishlist = Array.isArray(data.data.wishlist) ? data.data.wishlist.map(String) : [];
         setSessionToken(user.token, serverWishlist);
@@ -72,6 +84,10 @@ export function AppProvider({ children }) {
         token: session?.token || null,
         role: session?.role || null,
         email: session?.email || null,
+        name: session?.name || '',
+        phone: session?.phone || '',
+        address: session?.address || '',
+        city: session?.city || '',
       };
 
       for (const key of ['token', 'role', 'email']) {
@@ -80,7 +96,14 @@ export function AppProvider({ children }) {
       }
 
       if (nextUser.token && nextUser.email) {
-        localStorage.setItem('user', JSON.stringify({ email: nextUser.email, role: nextUser.role || 'user' }));
+        localStorage.setItem('user', JSON.stringify({
+          name: nextUser.name,
+          email: nextUser.email,
+          phone: nextUser.phone,
+          address: nextUser.address,
+          city: nextUser.city,
+          role: nextUser.role || 'user',
+        }));
       } else {
         localStorage.removeItem('user');
       }

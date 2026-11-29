@@ -21,6 +21,7 @@ function serializeUserProfile(userDoc) {
     email: userDoc.email,
     phone: userDoc.phone || '',
     address: userDoc.address || '',
+    city: userDoc.city || '',
     role,
     wishlist,
   };
@@ -132,7 +133,7 @@ router.get('/me', async (req, res) => {
 
     const payload = jwt.verify(token, getJwtSecret());
     const user = await User.findById(payload.id)
-      .select('name email phone address role wishlist isBlocked')
+      .select('name email phone address city role wishlist isBlocked')
       .lean();
 
     if (!user) {
@@ -189,6 +190,9 @@ router.patch('/me', async (req, res) => {
     if (typeof body.address === 'string') {
       updates.address = body.address.trim().slice(0, 240);
     }
+    if (typeof body.city === 'string') {
+      updates.city = body.city.trim().slice(0, 100);
+    }
     if (typeof body.email === 'string') {
       const nextEmail = body.email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
@@ -211,7 +215,7 @@ router.patch('/me', async (req, res) => {
       { $set: updates },
       { new: true }
     )
-      .select('name email phone address role wishlist')
+      .select('name email phone address city role wishlist')
       .lean();
 
     return res.json({

@@ -143,7 +143,6 @@ app.post('/api/orders', async (req, res) => {
       status: 'Ожидает оплаты',
       paymentStatus: 'pending',
     });
-
     return res.status(201).json({ success: true, orderId: order._id, order, payment: { status: 'pending', amount: total } });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Ошибка сохранения заказа' });

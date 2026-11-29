@@ -77,6 +77,10 @@ export default function Login() {
           token,
           role,
           email: userEmail,
+          name: data?.name || data?.user?.name || data?.data?.name || cleanName,
+          phone: data?.phone || data?.user?.phone || data?.data?.phone || '',
+          address: data?.address || data?.user?.address || data?.data?.address || '',
+          city: data?.city || data?.user?.city || data?.data?.city || '',
           wishlist,
         });
         navigate(redirectTo, { replace: true });

@@ -42,6 +42,7 @@ export default function Profile() {
     email: user?.email || '',
     phone: user?.phone || '',
     address: user?.address || '',
+    city: user?.city || '',
   }));
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
@@ -87,6 +88,7 @@ export default function Profile() {
             email: meData.email,
             phone: meData.phone ?? user?.phone ?? '',
             address: meData.address ?? user?.address ?? '',
+            city: meData.city ?? user?.city ?? '',
             role: meData.role || user?.role || 'user',
           };
           setUser(updatedUser);
@@ -95,6 +97,7 @@ export default function Profile() {
             email: updatedUser.email,
             phone: updatedUser.phone,
             address: updatedUser.address,
+            city: updatedUser.city,
           });
           localStorage.setItem('user', JSON.stringify(updatedUser));
           localStorage.setItem('email', updatedUser.email);
@@ -119,6 +122,10 @@ export default function Profile() {
               role: updatedUser.role,
               email: updatedUser.email,
               wishlist: mergedWishlist,
+              name: updatedUser.name,
+              phone: updatedUser.phone,
+              address: updatedUser.address,
+              city: updatedUser.city,
             });
           }
         }
@@ -188,6 +195,7 @@ export default function Profile() {
           email: cleanEmail,
           phone: profileForm.phone,
           address: profileForm.address,
+          city: profileForm.city,
         },
         {
           headers: { Authorization: `Bearer ${token}` },
@@ -201,6 +209,7 @@ export default function Profile() {
         email: saved.email || cleanEmail,
         phone: saved.phone ?? profileForm.phone.trim(),
         address: saved.address ?? profileForm.address.trim(),
+        city: saved.city ?? profileForm.city.trim(),
         role: saved.role || user?.role || 'user',
       };
 
@@ -210,6 +219,7 @@ export default function Profile() {
         email: nextUser.email,
         phone: nextUser.phone,
         address: nextUser.address,
+        city: nextUser.city,
       });
       localStorage.setItem('user', JSON.stringify(nextUser));
       localStorage.setItem('email', nextUser.email);
@@ -220,6 +230,10 @@ export default function Profile() {
           role: nextUser.role,
           email: nextUser.email,
           wishlist: favoriteIds,
+          name: nextUser.name,
+          phone: nextUser.phone,
+          address: nextUser.address,
+          city: nextUser.city,
         });
       }
 
@@ -287,9 +301,7 @@ export default function Profile() {
           <div className="profile-meta">
             {user?.email && <span>{user.email}</span>}
             {user?.phone && <span>{user.phone}</span>}
-            <span className="profile-role-badge">
-              {user?.role === 'admin' ? 'Администратор дома' : 'Член клуба Adamas'}
-            </span>
+            {user?.role === 'admin' && <span className="profile-role-badge">Администратор дома</span>}
           </div>
         </div>
 
@@ -613,6 +625,22 @@ export default function Profile() {
                     />
                   </div>
 
+                  <div className="auth-field">
+                    <label htmlFor="profile-city" className="auth-label">Город</label>
+                    <input
+                      id="profile-city"
+                      type="text"
+                      maxLength={100}
+                      value={profileForm.city}
+                      onChange={e => {
+                        setProfileForm(prev => ({ ...prev, city: e.target.value }));
+                        setProfileMessage('');
+                      }}
+                      placeholder="Москва"
+                      className="auth-input"
+                    />
+                  </div>
+
                   {profileError && <div className="auth-error">{profileError}</div>}
                   {profileMessage && (
                     <p style={{ color: 'var(--accent, #1f6f68)', fontSize: '13px', margin: 0 }}>
@@ -625,12 +653,6 @@ export default function Profile() {
                   </button>
                 </form>
 
-                <div className="profile-info-row" style={{ marginTop: '20px' }}>
-                  <span className="profile-info-label">Статус профиля</span>
-                  <span className="profile-info-value">
-                    {user?.role === 'admin' ? 'Администратор' : 'Привилегированный клиент Adamas Privé'}
-                  </span>
-                </div>
                 <div className="profile-info-row">
                   <span className="profile-info-label">Оформленных заказов</span>
                   <span className="profile-info-value">{orders.length}</span>
