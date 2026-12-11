@@ -9,6 +9,23 @@ import { ALL_NEW_COLLECTION_PRODUCTS } from '../data/newCollection.js';
 const DETAIL_ZOOM_SCALE = 1.3;
 const DEFAULT_SIZES = ['16', '17', '18', '19', '20'];
 
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  // К загруженным через multer файлам (/uploads/...) приклеиваем адрес бэкенда
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  // Остальные локальные пути (например, /images/... из public/) оставляем на фронтенде
+  return normalizedPath;
+}
+
 function findFallbackProduct(productId, suppliedProduct) {
   const candidates = [...ALL_NEW_COLLECTION_PRODUCTS, suppliedProduct].filter(Boolean);
   return candidates.find(item =>
@@ -178,6 +195,7 @@ export default function ProductDetail() {
   const activeSize = sizes.includes(selectedSize) ? selectedSize : sizes[0];
   const formattedPrice = (Number(product.price) || 0).toLocaleString('ru-RU');
   const articleCode = String(product._id || '').slice(-6).toUpperCase();
+  const mainImageSrc = resolveImageUrl(product.images?.[activeImage] || product.images?.[0] || '');
 
   return (
     <main className="product-detail-page">
@@ -194,9 +212,9 @@ export default function ProductDetail() {
               onMouseMove={handleMouseMove}
               onMouseLeave={handleMouseLeave}
             >
-              {product.images?.length ? (
+              {mainImageSrc ? (
                 <img
-                  src={product.images[activeImage] || product.images[0]}
+                  src={mainImageSrc}
                   alt={product.title}
                   className="product-detail-image"
                 />
@@ -219,7 +237,7 @@ export default function ProductDetail() {
                     className={`product-detail-thumb ${activeImage === idx ? 'is-selected' : ''}`}
                     aria-label={`Ракурс ${idx + 1}`}
                   >
-                    <img src={img} alt={`${product.title} — ракурс ${idx + 1}`} />
+                    <img src={resolveImageUrl(img)} alt={`${product.title} — ракурс ${idx + 1}`} />
                   </button>
                 ))}
               </div>

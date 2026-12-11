@@ -1,35 +1,12 @@
+// controllers/pricingController.js
 import { getPreciousMetalRates } from '../services/cbrService.js';
-
-const METALS = {
-  white: { title: 'Белое золото / платина', type: 'gold', fineness: 0.585, markup: 0.24 },
-  gold_white_585: { title: 'Белое золото 585°', type: 'gold', fineness: 0.585, markup: 0.24 },
-  yellow: { title: 'Желтое золото 585°', type: 'gold', fineness: 0.585, markup: 0.20 },
-  gold: { title: 'Желтое золото 585°', type: 'gold', fineness: 0.585, markup: 0.20 },
-  gold_585: { title: 'Желтое золото 585°', type: 'gold', fineness: 0.585, markup: 0.20 },
-  rose: { title: 'Розовое золото 585°', type: 'gold', fineness: 0.585, markup: 0.22 },
-  pink: { title: 'Розовое золото 585°', type: 'gold', fineness: 0.585, markup: 0.22 },
-  gold_rose_585: { title: 'Розовое золото 585°', type: 'gold', fineness: 0.585, markup: 0.22 },
-  silver: { title: 'Серебро 925°', type: 'silver', fineness: 0.925, markup: 0.30 },
-  silver_925: { title: 'Серебро 925°', type: 'silver', fineness: 0.925, markup: 0.30 }
-};
-
-const PARTS = {
-  shank_classic: { title: 'Классическая шинка', volume: 0.22, density: 13.2, workCost: 3000 },
-  shank_wide: { title: 'Массивная широкая шинка', volume: 0.35, density: 13.2, workCost: 4000 },
-  shank_twisted: { title: 'Узорчатая шинка', volume: 0.26, density: 13.2, workCost: 5500 }
-};
-
-const GEMS = {
-  diamond: { title: 'Бриллиант', price: 15000 },
-  diamond_01: { title: 'Бриллиант (0.1 ct)', price: 15000 },
-  sapphire: { title: 'Сапфир', price: 11000 },
-  sapphire_01: { title: 'Синий Сапфир', price: 11000 },
-  ruby: { title: 'Рубин', price: 9500 },
-  ruby_01: { title: 'Природный Рубин', price: 9500 },
-  emerald: { title: 'Изумруд', price: 12500 },
-  emerald_01: { title: 'Изумруд', price: 12500 },
-  none: { title: 'Без вставки', price: 0 }
-};
+import {
+  CATEGORIES,
+  METALS,
+  GEMS,
+  METAL_ALIASES,
+  GEM_ALIASES
+} from '../config/configuratorCatalog.js';
 
 const FALLBACK_RATES = {
   gold: 7500,
@@ -37,58 +14,97 @@ const FALLBACK_RATES = {
   platinum: 2800
 };
 
-function getSizeMultiplier(rawSize) {
+function getSizeMultiplier(category, rawSize) {
+  if (!category.hasSize) return 1;
   const size = Number(rawSize);
+  const baseSize = category.defaultSize || 17;
   if (!Number.isFinite(size) || size <= 0) return 1;
-  return Math.max(0.75, Math.min(1.5, 1 + (size - 17) * 0.035));
+  return Math.max(0.75, Math.min(1.5, 1 + (size - baseSize) * 0.035));
 }
+
+export function computeConfigurationPrice(payload, rates) {
+  const {
+    category: rawCategory = 'ring',
+    model,
+    part,
+    partCode,
+    metal: rawMetal = 'white',
+    metalCode,
+    gem: rawGem = 'none',
+    gemCode,
+    size
+  } = payload || {};
+
+  const categoryKey = String(rawCategory).toLowerCase();
+  const categoryConfig = CATEGORIES[categoryKey] || CATEGORIES.ring;
+
+  const modelKeys = Object.keys(categoryConfig.models);
+  const requestedModel = String(model || part || partCode || modelKeys[0]);
+  const modelConfig = categoryConfig.models[requestedModel] || categoryConfig.models[modelKeys[0]];
+
+  const incomingMetal = String(rawMetal || metalCode || 'white').toLowerCase();
+  const resolvedMetalKey = METAL_ALIASES[incomingMetal] || incomingMetal;
+  const metalConfig = METALS[resolvedMetalKey] || METALS.white;
+
+  const incomingGem = String(rawGem || gemCode || 'none').toLowerCase();
+  const resolvedGemKey = GEM_ALIASES[incomingGem] || incomingGem;
+  const gemConfig = GEMS[resolvedGemKey] || GEMS.none;
+
+  const baseRate = rates?.[metalConfig.type] || FALLBACK_RATES[metalConfig.type] || 7500;
+  const sizeMultiplier = getSizeMultiplier(categoryConfig, size);
+
+  const weightGrams = +(modelConfig.volume * metalConfig.density * sizeMultiplier).toFixed(2);
+  const lossFactor = 1.08;
+  const metalCost = weightGrams * baseRate * metalConfig.fineness * lossFactor * (1 + metalConfig.markup);
+
+  const gemCount = gemConfig.id === 'none' ? 0 : (categoryConfig.gemMultiplier || 1);
+  const totalGemPrice = gemConfig.price * gemCount;
+
+  const totalPrice = Math.round(metalCost + modelConfig.workCost + totalGemPrice);
+
+  return {
+    totalPrice,
+    breakdown: {
+      categoryId: categoryConfig.id,
+      categoryTitle: categoryConfig.title,
+      modelId: modelConfig.id,
+      partTitle: modelConfig.title,
+      metalId: metalConfig.id,
+      metalTitle: metalConfig.title,
+      size: categoryConfig.hasSize ? (Number(size) || categoryConfig.defaultSize) : null,
+      weight: `${weightGrams} г.`,
+      weightGrams,
+      metalCost: Math.round(metalCost),
+      gemId: gemConfig.id,
+      gemTitle: gemCount > 1 ? `${gemConfig.title} × ${gemCount}` : gemConfig.title,
+      gemPrice: totalGemPrice,
+      workCost: modelConfig.workCost
+    }
+  };
+}
+
+export const getConfiguratorOptions = (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      categories: Object.values(CATEGORIES).map(cat => ({
+        ...cat,
+        models: Object.values(cat.models)
+      })),
+      metals: Object.values(METALS),
+      gems: Object.values(GEMS)
+    }
+  });
+};
 
 export const calculatePrice = async (req, res) => {
   try {
-    const {
-      metal,
-      metalCode,
-      gem,
-      gemCode,
-      part,
-      partCode,
-      size,
-      weight
-    } = req.body || {};
-
-    const normalizedMetalKey = String(metal || metalCode || 'yellow').toLowerCase();
-    const normalizedGemKey = String(gem || gemCode || 'none').toLowerCase();
-    const normalizedPartKey = String(part || partCode || 'shank_classic').toLowerCase();
-
-    const metalConfig = METALS[normalizedMetalKey] || METALS.yellow;
-    const gemConfig = GEMS[normalizedGemKey] || GEMS.none;
-    const partConfig = PARTS[normalizedPartKey] || PARTS.shank_classic;
-
     const rates = await getPreciousMetalRates();
-    const baseRate = rates?.[metalConfig.type] || FALLBACK_RATES[metalConfig.type] || 7500;
-
-    const numericWeight = Number(weight);
-    const weightGrams = Number.isFinite(numericWeight) && numericWeight > 0
-      ? +numericWeight.toFixed(2)
-      : +(partConfig.volume * partConfig.density * getSizeMultiplier(size)).toFixed(2);
-
-    const lossFactor = 1.08;
-    const metalCost = weightGrams * baseRate * metalConfig.fineness * lossFactor * (1 + metalConfig.markup);
-    const totalPrice = Math.round(metalCost + partConfig.workCost + gemConfig.price);
+    const result = computeConfigurationPrice(req.body, rates);
 
     return res.json({
       success: true,
-      totalPrice,
-      breakdown: {
-        metalTitle: metalConfig.title,
-        partTitle: partConfig.title,
-        size: size ?? 17,
-        weight: `${weightGrams} г.`,
-        metalCost: Math.round(metalCost),
-        gemTitle: gemConfig.title,
-        gemPrice: gemConfig.price,
-        workCost: partConfig.workCost
-      }
+      ...result
     });
   } catch (error) {
     console.error('Ошибка при расчете стоимости:', error);

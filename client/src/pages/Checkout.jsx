@@ -5,6 +5,21 @@ import { useCart } from '../context/CartContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import { API_URL } from '../api.js';
 
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  return normalizedPath;
+}
+
 function formatCardNumber(value) {
   const digits = value.replace(/\D/g, '').slice(0, 16);
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -81,22 +96,22 @@ export default function Checkout() {
       }
 
       const payload = {
-       items: items.map(item => ({
-  productId: item.productId,
-  product: item.productId,
-  _id: item.productId,
-  id: item.productId,
-  title: item.title,
-  price: Number(item.price),
-  quantity: Number(item.quantity),
-  size: item.size || '',
-  metal: item.metal || '',
-  gem: item.gem || '',
-  metalCode: item.metalCode || '',
-  gemCode: item.gemCode || '',
-  isCustom: Boolean(item.isCustom),
-  image: item.image || '',
-})),
+        items: items.map(item => ({
+          productId: item.productId,
+          product: item.productId,
+          _id: item.productId,
+          id: item.productId,
+          title: item.title,
+          price: Number(item.price),
+          quantity: Number(item.quantity),
+          size: item.size || '',
+          metal: item.metal || '',
+          gem: item.gem || '',
+          metalCode: item.metalCode || '',
+          gemCode: item.gemCode || '',
+          isCustom: Boolean(item.isCustom),
+          image: item.image || '',
+        })),
         total,
         name: cleanName,
         email: cleanEmail,
@@ -423,32 +438,35 @@ export default function Checkout() {
           </span>
 
           <div className="checkout-summary__items">
-            {items.map(item => (
-              <div key={item.key} className="checkout-summary__item">
-                <div className="checkout-summary__item-left">
-                  {item.image && (
-                    <div className="checkout-summary__thumb">
-                      <img src={item.image} alt={item.title} />
+            {items.map(item => {
+              const resolvedThumb = resolveImageUrl(item.image);
+              return (
+                <div key={item.key} className="checkout-summary__item">
+                  <div className="checkout-summary__item-left">
+                    {resolvedThumb && (
+                      <div className="checkout-summary__thumb">
+                        <img src={resolvedThumb} alt={item.title} />
+                      </div>
+                    )}
+                    <div className="checkout-summary__item-info">
+                      <span className="checkout-summary__item-title">{item.title}</span>
+                      <span className="checkout-summary__item-meta">
+                        {[
+                          item.size ? `Размер ${item.size}` : null,
+                          item.metal,
+                          `× ${item.quantity}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
                     </div>
-                  )}
-                  <div className="checkout-summary__item-info">
-                    <span className="checkout-summary__item-title">{item.title}</span>
-                    <span className="checkout-summary__item-meta">
-                      {[
-                        item.size ? `Размер ${item.size}` : null,
-                        item.metal,
-                        `× ${item.quantity}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
                   </div>
+                  <span className="checkout-summary__item-price">
+                    {(item.price * item.quantity).toLocaleString('ru-RU')} ₽
+                  </span>
                 </div>
-                <span className="checkout-summary__item-price">
-                  {(item.price * item.quantity).toLocaleString('ru-RU')} ₽
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="checkout-summary__rows">

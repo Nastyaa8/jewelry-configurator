@@ -20,6 +20,21 @@ const CATEGORIES = [
   { id: 'bracelets', label: 'Браслеты' }
 ];
 
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  return normalizedPath;
+}
+
 function isNewCollectionItem(item) {
   return Boolean(
     item?.isNew ||
@@ -147,10 +162,11 @@ export default function NewCollection() {
 
   const selectedCollectionData = databaseCollections.find(collection => collection.slug === selectedCollection);
 
-  const heroImage =
+  const rawHeroImage =
     selectedCollection === 'all'
       ? ALL_COLLECTIONS_HERO_IMAGE
       : selectedCollectionData?.coverImage || '';
+  const heroImage = resolveImageUrl(rawHeroImage);
 
   const filteredProducts = products.filter(item => {
     const matchesCollection =
@@ -285,8 +301,8 @@ export default function NewCollection() {
           <div className="catalog-grid editorial-product-grid">
             {filteredProducts.map(product => {
               const activeSize = selectedSizes[product._id] || product.sizes?.[0] || '17';
-              const primaryImage = product.images?.[0] || '';
-              const secondaryImage = product.images?.[1] || '';
+              const primaryImage = resolveImageUrl(product.images?.[0] || '');
+              const secondaryImage = resolveImageUrl(product.images?.[1] || '');
               const isFav = isFavorite(product._id);
 
               return (

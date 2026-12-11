@@ -21,6 +21,15 @@ function toSlug(value) {
   );
 }
 
+function isValidProductImageUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (/^\/uploads\/[a-zA-Z0-9._-]+$/i.test(trimmed)) return true;
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(trimmed)) return true;
+  return false;
+}
+
 router.use(requireAuth, requireActiveUser, requireAdmin);
 
 router.get('/me', (req, res) =>
@@ -379,110 +388,124 @@ router.patch('/collections/:id', async (req, res) => {
   if (typeof description === 'string') update.description = description.trim();
   if (typeof coverImage === 'string') update.coverImage = coverImage.trim();
   if (typeof isFeatured === 'boolean') update.isFeatured = isFeatured;
+
   if (Array.isArray(productIds)) {
-    update.productIds = [...new Set(productIds.map(String).filter(id => mongoose.isValidObjectId(id)))];
-    if (update.productIds.length !== new Set(productIds.map(String)).size) {
+    const rawStrIds = productIds.map(id => String(id).trim());
+    const validUniqueIds = [...new Set(rawStrIds.filter(id => mongoose.isValidObjectId(id)))];
+    if (validUniqueIds.length !== new Set(rawStrIds).size) {
       return res.status(400).json({ success: false, message: 'Список товаров содержит некорректные ID' });
     }
-  }
-  if (typeof slug === 'string' && toSlug(slug) === 'moving-diamond' && !Array.isArray(productIds)) {
-    return res.status(400).json({ success: false, message: 'Для moving-diamond необходимо явно передать список товаров с isDancing: true' });
+    update.productIds = validUniqueIds;
   }
 
   try {
-    const session = await mongoose.startSession();
-    let updated;
-    try {
-      await session.withTransaction(async () => {
-        const collection = await Collection.findById(req.params.id).session(session);
-        if (!collection) return;
-        const previousSlug = collection.slug;
-        const nextSlug = update.slug || previousSlug;
-        const nextTitle = update.title || collection.title;
-        const nextProductIds = Array.isArray(update.productIds)
-          ? update.productIds.map(String)
-          : collection.productIds.map(String);
-        const requestedProducts = await Product.find({ _id: { $in: nextProductIds } })
-          .select('_id isDancing')
-          .session(session)
-          .lean();
-        if (requestedProducts.length !== nextProductIds.length) {
-          const error = new Error('Один или несколько выбранных товаров не найдены');
-          error.status = 400;
-          throw error;
-        }
-        if (nextSlug === 'moving-diamond' && !Array.isArray(update.productIds)) {
-          const error = new Error('Для moving-diamond необходимо явно передать список товаров с isDancing: true');
-          error.status = 400;
-          throw error;
-        }
-        if (nextSlug === 'moving-diamond' && requestedProducts.some(product => !product.isDancing)) {
-          const error = new Error('В коллекцию «Подвижный бриллиант» можно добавить только товары с isDancing: true');
-          error.status = 400;
-          throw error;
-        }
-        const newlySelectedIds = nextProductIds.filter(id => !collection.productIds.some(currentId => String(currentId) === id));
-        if (newlySelectedIds.length) {
-          const ownershipConflict = await Product.exists({
-            _id: { $in: newlySelectedIds },
-            collectionSlug: { $nin: ['', previousSlug] },
-          }).session(session);
-          if (ownershipConflict) {
-            const error = new Error('Некоторые товары уже привязаны к другой коллекции. Сначала отвяжите их.');
-            error.status = 409;
-            throw error;
-          }
-        }
-
-        if (update.title !== undefined) collection.title = update.title;
-        if (update.slug !== undefined) collection.slug = update.slug;
-        if (update.subtitle !== undefined) collection.subtitle = update.subtitle;
-        if (update.description !== undefined) collection.description = update.description;
-        if (update.coverImage !== undefined) collection.coverImage = update.coverImage;
-        if (update.isFeatured !== undefined) collection.isFeatured = update.isFeatured;
-        if (nextSlug === 'moving-diamond') {
-          const dancingIds = requestedProducts
-            .filter(product => product.isDancing)
-            .map(product => String(product._id));
-          collection.productIds = dancingIds;
-        } else if (Array.isArray(update.productIds)) {
-          collection.productIds = update.productIds;
-        }
-        await collection.save({ session });
-
-        if (Array.isArray(update.productIds) || update.slug || update.title) {
-          const removedIds = collection.productIds
-            .map(id => String(id))
-            .filter(id => !nextProductIds.includes(id));
-          await Product.updateMany(
-            { _id: { $in: removedIds }, collectionSlug: previousSlug },
-            { $set: { collectionSlug: '', collectionName: '' } },
-            { session }
-          );
-          await Product.updateMany(
-            { _id: { $in: nextProductIds } },
-            { $set: { collectionSlug: nextSlug, collectionName: nextTitle } },
-            { session }
-          );
-        }
-        updated = collection._id;
-      });
-    } finally {
-      await session.endSession();
+    const collection = await Collection.findById(req.params.id);
+    if (!collection) {
+      return res.status(404).json({ success: false, message: 'Коллекция не найдена' });
     }
-    if (!updated) return res.status(404).json({ success: false, message: 'Коллекция не найдена' });
-    const populated = await Collection.findById(updated)
+
+    const previousSlug = collection.slug;
+    const previousProductIds = Array.isArray(collection.productIds)
+      ? collection.productIds.map(String)
+      : [];
+
+    const nextSlug = update.slug || previousSlug;
+    const nextTitle = update.title || collection.title;
+
+    if (nextSlug === 'moving-diamond' && !Array.isArray(productIds)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Для moving-diamond необходимо явно передать список товаров с isDancing: true',
+      });
+    }
+
+    const nextProductIds = Array.isArray(update.productIds)
+      ? update.productIds.map(String)
+      : previousProductIds;
+
+    const requestedProducts = await Product.find({ _id: { $in: nextProductIds } })
+      .select('_id isDancing')
+      .lean();
+
+    if (requestedProducts.length !== nextProductIds.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'Один или несколько выбранных товаров не найдены',
+      });
+    }
+
+    if (nextSlug === 'moving-diamond' && requestedProducts.some(product => !product.isDancing)) {
+      return res.status(400).json({
+        success: false,
+        message: 'В коллекцию «Подвижный бриллиант» можно добавить только товары с isDancing: true',
+      });
+    }
+
+    const newlySelectedIds = nextProductIds.filter(id => !previousProductIds.includes(id));
+    if (newlySelectedIds.length) {
+      const ownershipConflict = await Product.exists({
+        _id: { $in: newlySelectedIds },
+        collectionSlug: { $nin: ['', previousSlug] },
+      });
+      if (ownershipConflict) {
+        return res.status(409).json({
+          success: false,
+          message: 'Некоторые товары уже привязаны к другой коллекции. Сначала отвяжите их.',
+        });
+      }
+    }
+
+    if (update.title !== undefined) collection.title = update.title;
+    if (update.slug !== undefined) collection.slug = update.slug;
+    if (update.subtitle !== undefined) collection.subtitle = update.subtitle;
+    if (update.description !== undefined) collection.description = update.description;
+    if (update.coverImage !== undefined) collection.coverImage = update.coverImage;
+    if (update.isFeatured !== undefined) collection.isFeatured = update.isFeatured;
+
+    const finalProductIds =
+      nextSlug === 'moving-diamond'
+        ? requestedProducts.filter(product => product.isDancing).map(product => String(product._id))
+        : nextProductIds;
+
+    if (Array.isArray(update.productIds) || nextSlug === 'moving-diamond') {
+      collection.productIds = finalProductIds;
+    }
+
+    await collection.save();
+
+    if (Array.isArray(update.productIds) || update.slug || update.title) {
+      const removedIds = previousProductIds.filter(id => !finalProductIds.includes(id));
+      if (removedIds.length) {
+        await Product.updateMany(
+          { _id: { $in: removedIds }, collectionSlug: previousSlug },
+          { $set: { collectionSlug: '', collectionName: '' } }
+        );
+      }
+      if (finalProductIds.length) {
+        await Product.updateMany(
+          { _id: { $in: finalProductIds } },
+          { $set: { collectionSlug: nextSlug, collectionName: nextTitle } }
+        );
+      }
+    }
+
+    const populated = await Collection.findById(collection._id)
       .populate({
         path: 'productIds',
         select: 'title price metal gem images collectionSlug collectionName isDancing',
         match: { $or: [{ isDancing: true }, { collectionSlug: { $ne: 'moving-diamond' } }] },
       })
       .lean();
+
     return res.json({ success: true, data: populated });
   } catch (error) {
     console.error('Admin collection update failed:', error);
-    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Коллекция с таким slug уже существует' });
-    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'Коллекция с таким slug уже существует' });
+    }
+    if (error.status) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
     return res.status(500).json({ success: false, message: 'Не удалось обновить коллекцию' });
   }
 });
@@ -700,19 +723,14 @@ router.post('/products', async (req, res) => {
   }
   if (
     normalizedImages.length > 12 ||
-    normalizedImages.some(url => typeof url !== 'string' || !/^https?:\/\//i.test(url.trim()))
+    normalizedImages.some(url => !isValidProductImageUrl(url))
   ) {
     return res.status(400).json({
       success: false,
-      message: 'Укажите не более 12 корректных HTTP(S) ссылок на фотографии',
+      message: 'Укажите не более 12 корректных ссылок или путей /uploads/... на фотографии',
     });
   }
   const imageUrls = normalizedImages.map(url => url.trim());
-  if (imageUrls.some(url => url.length > 2048)) {
-    return res
-      .status(400)
-      .json({ success: false, message: 'Ссылка на изображение слишком длинная' });
-  }
   try {
     const product = await Product.create({
       title: title.trim(),
@@ -748,9 +766,7 @@ router.patch('/products/:id', async (req, res) => {
     'images' in update &&
     (!Array.isArray(update.images) ||
       update.images.length > 12 ||
-      update.images.some(
-        url => typeof url !== 'string' || !/^https?:\/\//i.test(url.trim()) || url.trim().length > 2048
-      ))
+      update.images.some(url => !isValidProductImageUrl(url)))
   ) {
     return res
       .status(400)

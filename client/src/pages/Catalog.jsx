@@ -57,6 +57,23 @@ const DEFAULT_GEMS = [
   'Оникс'
 ];
 
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  // К загруженным через multer файлам (/uploads/...) приклеиваем адрес бэкенда
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  // Остальные локальные пути (например, /images/... из public/) оставляем на фронтенде
+  return normalizedPath;
+}
+
 function mergeProductsWithFallback(apiProducts) {
   const map = new Map();
   apiProducts.forEach(item => {
@@ -363,8 +380,8 @@ export default function Catalog() {
                 ? product.sizes.map(String)
                 : DEFAULT_SIZES;
               const activeSize = selectedSizes[product._id] || sizes[0];
-              const primaryImage = product.images?.[0] || '';
-              const secondaryImage = product.images?.[1] || '';
+              const primaryImage = resolveImageUrl(product.images?.[0] || '');
+              const secondaryImage = resolveImageUrl(product.images?.[1] || '');
               const isFav = isFavorite(product._id);
               const formattedPrice = (Number(product.price) || 0).toLocaleString('ru-RU');
               const isAdded = addedId === product._id;

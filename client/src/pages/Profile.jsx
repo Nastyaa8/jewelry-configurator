@@ -7,6 +7,21 @@ import { useCart } from '../context/CartContext.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import { FALLBACK_NEW_COLLECTION } from '../data/newCollection.js';
 
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  return normalizedPath;
+}
+
 function HeartIcon({ filled }) {
   return (
     <svg
@@ -404,34 +419,37 @@ export default function Profile() {
 
                       <div className="profile-order-items">
                         {orderItems.length > 0 ? (
-                          orderItems.map((item, idx) => (
-                            <div key={idx} className="profile-order-item">
-                              <div className="profile-order-item-left">
-                                {item.image && (
-                                  <div className="profile-order-thumb">
-                                    <img src={item.image} alt={item.title} />
+                          orderItems.map((item, idx) => {
+                            const resolvedItemImage = resolveImageUrl(item.image);
+                            return (
+                              <div key={idx} className="profile-order-item">
+                                <div className="profile-order-item-left">
+                                  {resolvedItemImage && (
+                                    <div className="profile-order-thumb">
+                                      <img src={resolvedItemImage} alt={item.title} />
+                                    </div>
+                                  )}
+                                  <div>
+                                    <span className="profile-order-item-title">{item.title}</span>
+                                    <span className="profile-order-item-meta">
+                                      {[
+                                        item.metal,
+                                        item.gem,
+                                        item.size ? `Размер ${item.size}` : null,
+                                        item.quantity ? `${item.quantity} шт.` : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </span>
                                   </div>
-                                )}
-                                <div>
-                                  <span className="profile-order-item-title">{item.title}</span>
-                                  <span className="profile-order-item-meta">
-                                    {[
-                                      item.metal,
-                                      item.gem,
-                                      item.size ? `Размер ${item.size}` : null,
-                                      item.quantity ? `${item.quantity} шт.` : null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(' · ')}
-                                  </span>
                                 </div>
-                              </div>
 
-                              <span className="profile-order-item-price">
-                                {((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('ru-RU')} ₽
-                              </span>
-                            </div>
-                          ))
+                                <span className="profile-order-item-price">
+                                  {((Number(item.price) || 0) * (Number(item.quantity) || 1)).toLocaleString('ru-RU')} ₽
+                                </span>
+                              </div>
+                            );
+                          })
                         ) : (
                           <div className="profile-order-item">
                             <span className="profile-order-item-meta">
@@ -480,7 +498,7 @@ export default function Profile() {
               <section className="catalog-grid">
                 {wishlistProducts.map(product => {
                   const strId = String(product._id);
-                  const primaryImage = product.images?.[0];
+                  const primaryImage = resolveImageUrl(product.images?.[0] || '');
                   const isPopping = poppingId === strId;
                   const isAdded = addedId === strId;
 

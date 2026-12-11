@@ -155,7 +155,7 @@ export default function Login() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Анастасия"
+                    placeholder="Ваше имя"
                     className="auth-input"
                   />
                 </div>

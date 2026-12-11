@@ -62,6 +62,33 @@ const btnStyle = {
   transition: '0.2s',
 };
 
+function parseImageUrls(rawImages) {
+  if (Array.isArray(rawImages)) {
+    return rawImages.map(item => String(item || '').trim()).filter(Boolean);
+  }
+  return String(rawImages || '')
+    .split(/\r?\n|,/)
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function resolveImageUrl(src) {
+  const value = String(src || '').trim();
+  if (!value) return '';
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) return value;
+
+  const normalizedPath = value.startsWith('/') ? value : `/${value}`;
+
+  // Только загруженные через multer файлы (/uploads/...) идут с бэкенда (API_URL)
+  if (/^\/uploads(\/|$)/i.test(normalizedPath)) {
+    const base = String(API_URL || '').replace(/\/+$/, '');
+    return base ? `${base}${normalizedPath}` : normalizedPath;
+  }
+
+  // Остальные пути (например, /images/catalog/...) остаются на фронтенде (localhost:5173)
+  return normalizedPath;
+}
+
 export default function AdminDashboard() {
   const { user, logout } = useApp();
   const [tab, setTab] = useState('orders');
@@ -87,6 +114,11 @@ export default function AdminDashboard() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Загрузка картинок товара через проводник / drag-and-drop
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
+
   // Фильтры и поиск
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
@@ -95,7 +127,7 @@ export default function AdminDashboard() {
   const [customerSearch, setCustomerSearch] = useState('');
   const [customerFilter, setCustomerFilter] = useState('all');
 
-  // Массовый выбор и массовые действия с товарами
+  // Массовый выбор и массовые действия
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
   const [bulkOrderStatus, setBulkOrderStatus] = useState('Собирается на складе');
   const [selectedProductIds, setSelectedProductIds] = useState([]);
@@ -281,11 +313,78 @@ export default function AdminDashboard() {
     }
   };
 
+  // Загрузка картинок товара
+  const appendImageUrls = useCallback((newUrls) => {
+    const cleanNew = (Array.isArray(newUrls) ? newUrls : [])
+      .map(u => String(u || '').trim())
+      .filter(Boolean);
+    if (cleanNew.length === 0) return;
+
+    setForm(prev => {
+      const existing = parseImageUrls(prev.images);
+      const merged = Array.from(new Set([...existing, ...cleanNew]));
+      return { ...prev, images: merged.join('\n') };
+    });
+  }, []);
+
+  const uploadImageFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter(file =>
+      file.type.startsWith('image/')
+    );
+    if (files.length === 0) {
+      setImageUploadError('Выберите файл изображения (JPG, PNG, WEBP).');
+      return;
+    }
+
+    setImageUploadError('');
+    setUploadingImages(true);
+
+    try {
+      const formData = new FormData();
+      files.forEach(file => {
+        formData.append('images', file);
+      });
+
+      const { data } = await api().post('/api/admin/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const urls = Array.isArray(data?.urls)
+        ? data.urls
+        : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.files)
+            ? data.files
+            : data?.url
+              ? [data.url]
+              : [];
+
+      if (urls.length === 0) {
+        throw new Error('Сервер не вернул ссылки на загруженные файлы');
+      }
+
+      appendImageUrls(urls);
+    } catch (err) {
+      setImageUploadError(
+        err?.response?.data?.message || err?.message || 'Не удалось загрузить картинку'
+      );
+    } finally {
+      setUploadingImages(false);
+      setIsDraggingImage(false);
+    }
+  };
+
+  const removePreviewImage = (indexToRemove) => {
+    const nextList = parseImageUrls(form.images).filter((_, idx) => idx !== indexToRemove);
+    setForm(prev => ({ ...prev, images: nextList.join('\n') }));
+  };
+
   // Товары
   const startEditProduct = (product) => {
     setEditingProductId(product._id);
     setMessage('');
     setError('');
+    setImageUploadError('');
     setForm({
       title: product.title || '',
       category: product.category || 'rings',
@@ -300,6 +399,7 @@ export default function AdminDashboard() {
   const duplicateProduct = (product) => {
     setEditingProductId(null);
     setError('');
+    setImageUploadError('');
     setMessage(
       'Создан черновик на основе товара — измените нужные поля и нажмите «Создать товар».'
     );
@@ -316,6 +416,7 @@ export default function AdminDashboard() {
 
   const cancelEditProduct = () => {
     setEditingProductId(null);
+    setImageUploadError('');
     setForm(EMPTY_PRODUCT_FORM);
   };
 
@@ -324,10 +425,7 @@ export default function AdminDashboard() {
     setSaving(true);
     setMessage('');
     setError('');
-    const images = form.images
-      .split(/\r?\n|,/)
-      .map(url => url.trim())
-      .filter(Boolean);
+    const images = parseImageUrls(form.images);
 
     const payload = {
       ...form,
@@ -443,21 +541,42 @@ export default function AdminDashboard() {
     setCollectionForm(EMPTY_COLLECTION_FORM);
   };
 
-  const toggleCollectionProduct = (productId) => {
-    setCollectionForm(prev => ({
-      ...prev,
-      productIds: prev.productIds.includes(productId)
-        ? prev.productIds.filter(id => id !== productId)
-        : [...prev, productId],
-    }));
-  };
+const toggleCollectionProduct = (productId) => {
+  const normalizedId = String(productId);
+  setCollectionForm((prev) => {
+    // Если вдруг prev передан как массив ID:
+    if (Array.isArray(prev)) {
+      const exists = prev.some((id) => String(id) === normalizedId);
+      return exists
+        ? prev.filter((id) => String(id) !== normalizedId)
+        : [...prev, normalizedId];
+    }
+
+    // Стандартный случай: prev — объект формы коллекции
+    const safePrev = prev && typeof prev === 'object' ? prev : {};
+    const currentIds = Array.isArray(safePrev.productIds)
+      ? safePrev.productIds.map(String)
+      : [];
+    const exists = currentIds.includes(normalizedId);
+
+    return {
+      ...safePrev,
+      productIds: exists
+        ? currentIds.filter((id) => id !== normalizedId)
+        : [...currentIds, normalizedId],
+    };
+  });
+};
 
   const collectionProducts = products.filter(product => {
     if (collectionForm.slug.trim().toLowerCase() === 'moving-diamond' && !product.isDancing) return false;
     const query = collectionProductSearch.trim().toLowerCase();
-    return !query || [product.title, product.category, product.collectionName]
-      .filter(Boolean)
-      .some(value => value.toLowerCase().includes(query));
+    return (
+      !query ||
+      [product.title, product.category, product.collectionName]
+        .filter(Boolean)
+        .some(value => value.toLowerCase().includes(query))
+    );
   });
 
   const submitCollection = async (event) => {
@@ -486,8 +605,9 @@ export default function AdminDashboard() {
         if (data?.data) {
           setCollections(prev => [data.data, ...prev]);
           setCollectionCount(count => count + 1);
+        } else {
+          await loadTab('collections');
         }
-        else await loadTab('collections');
         setCollectionForm(EMPTY_COLLECTION_FORM);
         setCollectionProductSearch('');
         setMessage('Коллекция создана.');
@@ -628,14 +748,7 @@ export default function AdminDashboard() {
     [orders]
   );
 
-  const previewUrls = useMemo(
-    () =>
-      form.images
-        .split(/\r?\n|,/)
-        .map(url => url.trim())
-        .filter(url => /^https?:\/\//i.test(url)),
-    [form.images]
-  );
+  const previewUrls = useMemo(() => parseImageUrls(form.images), [form.images]);
 
   const allFilteredOrdersSelected =
     filteredOrders.length > 0 && filteredOrders.every(o => selectedOrderIds.includes(o._id));
@@ -1162,8 +1275,7 @@ export default function AdminDashboard() {
           )}
         </section>
       )}
-
-      {/* ТОВАРЫ */}
+{/* ТОВАРЫ */}
       {tab === 'products' && (
         <section style={{ ...panelStyle, maxWidth: 960 }}>
           <div
@@ -1266,6 +1378,7 @@ export default function AdminDashboard() {
           <div style={{ display: 'grid', gap: 10, marginBottom: 40 }}>
             {filteredProducts.map(product => {
               const checked = selectedProductIds.includes(product._id);
+              const thumbSrc = resolveImageUrl(product.images?.[0] || '');
               return (
                 <div
                   key={product._id}
@@ -1294,9 +1407,9 @@ export default function AdminDashboard() {
                       }
                       aria-label={`Выбрать товар ${product.title}`}
                     />
-                    {product.images?.[0] ? (
+                    {thumbSrc ? (
                       <img
-                        src={product.images[0]}
+                        src={thumbSrc}
                         alt=""
                         style={{ width: 52, height: 52, objectFit: 'cover' }}
                       />
@@ -1373,7 +1486,8 @@ export default function AdminDashboard() {
             )}
           </div>
           <p style={{ color: '#999', fontSize: 13, marginTop: 8, marginBottom: 24 }}>
-            Вставьте публичные HTTPS-ссылки на изображения (по одной в строке или через запятую).
+            Выберите файлы через проводник или перетащите мышью — при необходимости ссылки можно
+            отредактировать ниже.
           </p>
 
           <form
@@ -1494,25 +1608,84 @@ export default function AdminDashboard() {
                 style={{ ...inputStyle, resize: 'vertical', marginTop: 10 }}
               />
             </label>
-            <label
-              style={{
-                gridColumn: '1 / -1',
-                color: '#777',
-                fontSize: 12,
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
-              }}
-            >
-              Ссылки на изображения
+
+            <div style={{ gridColumn: '1 / -1' }}>
+              <div
+                style={{
+                  color: '#777',
+                  fontSize: 12,
+                  textTransform: 'uppercase',
+                  letterSpacing: '1px',
+                  marginBottom: 10,
+                }}
+              >
+                Изображения товара
+              </div>
+
+              <label
+                onDragOver={e => {
+                  e.preventDefault();
+                  if (!isDraggingImage) setIsDraggingImage(true);
+                }}
+                onDragLeave={e => {
+                  e.preventDefault();
+                  setIsDraggingImage(false);
+                }}
+                onDrop={e => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDraggingImage(false);
+                  if (!uploadingImages) {
+                    uploadImageFiles(e.dataTransfer?.files);
+                  }
+                }}
+                style={{
+                  display: 'block',
+                  padding: '22px 16px',
+                  textAlign: 'center',
+                  cursor: uploadingImages ? 'wait' : 'pointer',
+                  border: isDraggingImage ? '1.5px dashed #333' : '1px dashed #D1C7B7',
+                  background: isDraggingImage ? '#F1EFEA' : '#FAF8F5',
+                  transition: '0.2s',
+                }}
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingImages}
+                  onChange={e => {
+                    uploadImageFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                  style={{ display: 'none' }}
+                />
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#333', marginBottom: 4 }}>
+                  {uploadingImages
+                    ? 'Загружаем изображения…'
+                    : isDraggingImage
+                      ? 'Отпустите картинку, чтобы загрузить'
+                      : 'Перетащите картинку сюда или нажмите, чтобы выбрать из проводника'}
+                </div>
+                <div style={{ fontSize: 12, color: '#999' }}>
+                  JPG, PNG, WEBP — можно выбрать один или несколько файлов
+                </div>
+              </label>
+
+              {imageUploadError && (
+                <div style={{ color: '#D32F2F', fontSize: 12, marginTop: 8 }}>
+                  {imageUploadError}
+                </div>
+              )}
+
               <textarea
-                rows="4"
+                rows="3"
                 value={form.images}
                 onChange={event => setForm({ ...form, images: event.target.value })}
-                placeholder="https://…"
-                style={{ ...inputStyle, resize: 'vertical', marginTop: 10 }}
+                placeholder="Ссылки на фото появятся после загрузки (по одной в строке или через запятую)"
+                style={{ ...inputStyle, resize: 'vertical', marginTop: 10, fontSize: 12 }}
               />
-            </label>
-
+            </div>
             {previewUrls.length > 0 && (
               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {previewUrls.map((url, index) => (
@@ -1520,17 +1693,37 @@ export default function AdminDashboard() {
                     key={`${url}-${index}`}
                     style={{
                       position: 'relative',
-                      width: 72,
-                      height: 72,
+                      width: 78,
+                      height: 78,
                       border: index === 0 ? '2px solid #333' : '1px solid #EAEAEA',
                       background: '#FAFAFA',
                     }}
                   >
                     <img
-                      src={url}
+                      src={resolveImageUrl(url)}
                       alt={`Превью ${index + 1}`}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
+                    <button
+                      type="button"
+                      onClick={() => removePreviewImage(index)}
+                      title="Убрать изображение"
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 2,
+                        width: 20,
+                        height: 20,
+                        border: '1px solid #DDD',
+                        background: 'rgba(255,255,255,0.92)',
+                        color: '#D32F2F',
+                        fontSize: 11,
+                        lineHeight: 1,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ✕
+                    </button>
                     {index === 0 && (
                       <span
                         style={{
@@ -1554,16 +1747,16 @@ export default function AdminDashboard() {
             )}
 
             <button
-              disabled={saving}
+              disabled={saving || uploadingImages}
               type="submit"
               style={{
                 ...btnStyle,
                 gridColumn: '1 / -1',
                 padding: 16,
-                background: saving ? '#E5DED5' : '#333',
-                color: saving ? '#999' : '#FFF',
+                background: saving || uploadingImages ? '#E5DED5' : '#333',
+                color: saving || uploadingImages ? '#999' : '#FFF',
                 border: 'none',
-                cursor: saving ? 'wait' : 'pointer',
+                cursor: saving || uploadingImages ? 'wait' : 'pointer',
               }}
             >
               {saving
@@ -1575,7 +1768,6 @@ export default function AdminDashboard() {
           </form>
         </section>
       )}
-
       {/* КОЛЛЕКЦИИ */}
       {tab === 'collections' && (
         <section style={{ ...panelStyle, maxWidth: 960 }}>
@@ -1597,7 +1789,7 @@ export default function AdminDashboard() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                   {col.coverImage ? (
                     <img
-                      src={col.coverImage}
+                      src={resolveImageUrl(col.coverImage)}
                       alt={col.title}
                       style={{ width: 56, height: 56, objectFit: 'cover' }}
                     />
@@ -1782,12 +1974,18 @@ export default function AdminDashboard() {
                     key={prod._id}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}
                   >
-                    <input
-                      type="checkbox"
-                      checked={collectionForm.productIds.includes(prod._id)}
-                      onChange={() => toggleCollectionProduct(prod._id)}
-                    />
-                      <span>{prod.title}{prod.isDancing && <small style={{ marginLeft: 8, color: '#0a8f87' }}>Подвижный камень</small>}</span>
+                   <input
+  type="checkbox"
+  checked={
+    Array.isArray(collectionForm.productIds) &&
+    collectionForm.productIds.some(id => String(id) === String(prod._id))
+  }
+  onChange={() => toggleCollectionProduct(prod._id)}
+/>
+                    <span>
+                      {prod.title}
+                      {prod.isDancing && <small style={{ marginLeft: 6, color: '#777' }}>· dancing</small>}
+                    </span>
                     <small style={{ color: '#999' }}>
                       ({Number(prod.price || 0).toLocaleString('ru-RU')} ₽)
                     </small>
@@ -2022,7 +2220,7 @@ export default function AdminDashboard() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       {item.image && (
                         <img
-                          src={item.image}
+                          src={resolveImageUrl(item.image)}
                           alt={item.title}
                           style={{ width: 48, height: 48, objectFit: 'cover' }}
                         />

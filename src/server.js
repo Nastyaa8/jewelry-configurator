@@ -3,6 +3,9 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose'; // <-- Подключаем Mongoose через import
 import jwt from 'jsonwebtoken';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import Order from './models/Order.js';
 import Product from './models/Product.js';
 
@@ -24,6 +27,31 @@ const JWT_SECRET = process.env.JWT_SECRET;
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+const uploadDir = path.resolve('uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const uploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const safeName = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext || '.jpg'}`;
+    cb(null, safeName);
+  },
+});
+
+const uploadProductImagesMiddleware = multer({
+  storage: uploadStorage,
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype && file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Разрешены только файлы изображений'), false);
+    }
+  },
+  limits: { fileSize: 10 * 1024 * 1024 },
+}).array('images', 8);
+
 function luhnCheck(value) {
   let sum = 0;
   let doubleDigit = false;
@@ -39,18 +67,18 @@ function luhnCheck(value) {
   return sum % 10 === 0;
 }
 
-
-
 app.use(cors({
   origin: process.env.CLIENT_URL || process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   credentials: true,
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(uploadDir));
+
 // Подключение к MongoDB
 mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/adamas_jewelry')
-  .then(() => console.log('✅ Успешное подключение к MongoDB'))
-  .catch(err => console.error('❌ Ошибка подключения к MongoDB:', err));
+  .then(() => console.log(' Успешное подключение к MongoDB'))
+  .catch(err => console.error(' Ошибка подключения к MongoDB:', err));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'API конфигуратора работает!' });
@@ -67,6 +95,32 @@ app.get('/api/metals/rates', async (req, res) => {
 
 // Регистрируем роутер калькулятора
 app.use('/api/pricing', pricingRoutes);
+
+// Загрузка картинок товаров из админки
+app.post('/api/admin/upload', requireAuth, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Недостаточно прав' });
+  }
+
+  uploadProductImagesMiddleware(req, res, (err) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 400 : 400;
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'Размер файла не должен превышать 10 МБ'
+          : err.message || 'Ошибка загрузки файла';
+      return res.status(status).json({ success: false, message });
+    }
+
+    const files = Array.isArray(req.files) ? req.files : [];
+    if (files.length === 0) {
+      return res.status(400).json({ success: false, message: 'Файлы не переданы' });
+    }
+
+    const urls = files.map((file) => `/uploads/${file.filename}`);
+    return res.status(201).json({ success: true, urls });
+  });
+});
 
 // Роут для сохранения заказа в базу данных
 app.post('/api/orders', async (req, res) => {
@@ -293,6 +347,7 @@ app.post('/api/orders/:id/pay', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Не удалось обработать демонстрационный платёж' });
   }
 });
+
 // ... после подключения других роутов (например, app.use('/api/pricing', pricingRoutes));
 app.use('/api/products', productRoutes); // <-- Регистрируем роутер каталога
 app.use('/api/collections', collectionRoutes);
